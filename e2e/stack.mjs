@@ -17,7 +17,7 @@ Object.assign(process.env, {
 if (!process.env.FFMPEG_BIN && !fs.existsSync('/opt/homebrew/bin/ffmpeg')) process.env.FFMPEG_BIN = 'ffmpeg';   // Linux CI: from PATH
 
 if (!process.env.E2E_REAL) {
-  Object.assign(process.env, { ENGINE: '', WHISPER_ARGS: '', WHISPER_BIN: path.join(here, 'fake-whisper.mjs'), OLLAMA_URL: `http://127.0.0.1:${MODEL_PORT}` });
+  Object.assign(process.env, { ENGINE: '', WHISPER_ARGS: '', WHISPER_BIN: path.join(here, 'fake-whisper.mjs'), WHISPER_SERVER_BIN: path.join(here, 'fake-whisper-server.mjs'), OLLAMA_URL: `http://127.0.0.1:${MODEL_PORT}` });
   // Stand-in for Ollama's /api/chat. Cleanup: the same words, punctuated. Notes and summary: fixed text in the transcript's language.
   http.createServer((req, res) => {
     let body = '';
@@ -25,6 +25,12 @@ if (!process.env.E2E_REAL) {
     req.on('end', () => {
       if (req.url !== '/api/chat') return res.end('{}');   // /api/generate with no prompt: the server loading or releasing the model
       const [system, user] = JSON.parse(body).messages.map(m => m.content);
+      if (system.startsWith('You sit in on a live meeting')) {   // streamed in pieces, like the real one; the time is that of the first caption
+        if (!user.includes('Question')) return res.end('{}');   // the warm-up at the start of a meeting
+        const es = /beta\?/.test(user), said = /^(\d\d:\d\d) /m.exec(user)[1];
+        for (const content of ['MEET', `ING ${said}\n`, es ? 'El 14 de ' : 'January ', es ? 'enero' : '14']) res.write(JSON.stringify({ message: { content } }) + '\n');
+        return res.end(JSON.stringify({ message: { content: '' }, done: true }) + '\n');
+      }
       const es = /\b(esta|una|prueba|servicio|español)\b/i.test(user);
       const content = system.startsWith('You fix the punctuation') ? user[0].toUpperCase() + user.slice(1) + (/[.?!]$/.test(user) ? '' : '.')
         : system.startsWith('List the key points') ? (es ? '- Nota de prueba' : '- Test note')

@@ -11,6 +11,12 @@ Free audio transcription at **[transcribe.santisiordia.com](https://transcribe.s
 
 Uploads stop at 100 MB (Cloudflare's free plan), so the page makes bigger files smaller **in the browser, before anything is uploaded**: mono 24 kbps speech audio, with pauses over 2 seconds shortened to half a second. The page then puts every timestamp back where it was in the original. Smaller files get their long silences shortened the same way, because Whisper loses words around them; with no silence to shorten, or in a browser that cannot do it, they are sent as they are. The same step can leave out parts you mark on the waveform. It is [`public/shrink.js`](public/shrink.js), on top of [Mediabunny](https://mediabunny.dev) (`public/mediabunny.min.js`, MPL-2.0, unmodified), loaded only when needed. It needs a browser that can encode Opus or AAC (WebCodecs); others are told what to do instead. The API does not do this: send it files under 100 MB.
 
+## Live meetings
+
+Supporters can caption a meeting while it happens: the **Live meeting** tab listens to the microphone, and to the browser tab with the call if there is one. Words show in grey while they are being spoken and turn black once they are settled. Questions people ask are answered at the side by the local model, each marked as said earlier in the meeting, found in your notes, or general knowledge (which can be wrong). The floating window keeps both on top of the call in Chrome and Edge. When it ends, the meeting is saved in the library like any other transcript, with its answers and a summary.
+
+It is [`public/live.js`](public/live.js) on the page, and `whisper-server` (part of whisper.cpp) on the server, started with the meeting and stopped with it. One meeting runs at a time, for up to 3 hours. Files sent meanwhile are still transcribed, and both are slower while they share the GPU.
+
 ## Your data: check it yourself
 
 The whole server is one file, [`server.mjs`](server.mjs), with no dependencies. If you cut a part out after your file was uploaded, that upload is deleted before the shorter one is sent.
@@ -18,6 +24,8 @@ The whole server is one file, [`server.mjs`](server.mjs), with no dependencies. 
 | What | Where it lives | When it goes away | Code |
 |---|---|---|---|
 | Your audio | A temp file | The moment its job ends, success or failure; after 10 minutes if you chose a file but never pressed Transcribe; also wiped at every start | `transcribe()`, its `finally` block, and the first lines of `createServer()` |
+| Live meeting audio | Server memory, never disk | As soon as it is captioned | `feed()`, `captions()` |
+| Live captions, answers and your notes | Server memory, never disk | Notes and answers when the meeting ends, or a minute after its page closes; the text one hour later | `endMeeting()` |
 | The transcript | Server memory, never disk | One hour after the job ends, or immediately when the page fetches it and sends `DELETE` | the sweep at the bottom, `DELETE /api/jobs/{id}` |
 | Readable paragraphs | Made by a second local model (Gemma via Ollama on `127.0.0.1`), held in server memory with the transcript | Same as the transcript | `polish()`; `sameWords()` rejects any output that changes a word |
 | Summary | Written by the same local model; new text, so it is labelled as AI-written | Same as the transcript | `summarize()` |
@@ -69,11 +77,11 @@ Page copy and the SEO landing pages live in `pages.json`; `index.html` is the si
 ```sh
 npm install && npx playwright install chromium   # once; Playwright is the only dependency and only the tests use it
 npm test          # server logic: limits, keys, the no-changed-words guard, usage counts
-npm run e2e       # 41 browser and API flows in English and Spanish, about 30 seconds
+npm run e2e       # 62 browser and API flows in English and Spanish, about a minute
 npm run e2e:real  # the same flows against the real Whisper and Gemma on this machine, about 2 minutes
 ```
 
-The end-to-end tests start their own server on port 3115 with temporary data, so they never touch a running service. By default Whisper and the language model are replaced by stand-ins (`e2e/fake-whisper.mjs` and a stub in `e2e/stack.mjs`), which keeps the run fast and lets it run on GitHub; ffmpeg is real in both modes. `E2E_LOGS=1` shows the server's log, and a failing test leaves a screenshot and a trace in `test-results/`.
+The end-to-end tests start their own server on port 3115 with temporary data, so they never touch a running service. By default Whisper and the language model are replaced by stand-ins (`e2e/fake-whisper.mjs`, `e2e/fake-whisper-server.mjs` and a stub in `e2e/stack.mjs`), which keeps the run fast and lets it run on GitHub; ffmpeg is real in both modes. `E2E_LOGS=1` shows the server's log, and a failing test leaves a screenshot and a trace in `test-results/`.
 
 What they cover, each in both languages: choosing a file through to a transcript that survives a reload; the three views with copy and download; removing a file; cancelling a running transcription; reloading mid-job; error and rate-limit messages; the library; supporter keys from webhook to claim; every landing page, the language switch, the docs, sitemap and robots; phone width; and that the page makes no request to any other website.
 

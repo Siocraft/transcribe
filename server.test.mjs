@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'transcribe-test-'));
 Object.assign(process.env, { DONORS_FILE: path.join(dir, 'donors.json'), TMP_DIR: path.join(dir, 'up'), BMC_WEBHOOK_SECRET: 's3cret', STATS_FILE: path.join(dir, 'stats.json'), ADMIN_KEY: 'adm1n' });
-const { limiter, verifySig, enqueue, grant, claim, revoke, buildPages, createServer, eta, sameWords, tidySummary, unstutter, calm, chunks, joinParas, reflow, count, pool, parts, parseEngineJson, presence, padding } = await import('./server.mjs');
+const { cutter, settled, echoes, questions, parseAnswer, relevant, limiter, verifySig, enqueue, grant, claim, revoke, buildPages, createServer, eta, sameWords, tidySummary, unstutter, calm, chunks, joinParas, reflow, count, pool, parts, parseEngineJson, presence, padding } = await import('./server.mjs');
 
 // rate limiter: 3 per hour, then blocked, then free again once the window slides
 const take = limiter(3, 1000);
@@ -17,6 +17,41 @@ assert.equal(take('b', 3).ok, true);            // other callers are unaffected
 assert.equal(take.peek('c', 0).ok, true); assert.equal(take.peek('c', 0).remaining, 3);   // peeking spends nothing
 assert.equal(take.peek('a', 500).ok, false);
 assert.equal(take('a', 1001).ok, true);         // first hit expired
+
+// live meetings: a stream is cut where people pause, and every sample keeps its time
+const tone = (s, v = 8000) => Int16Array.from({ length: s * 16000 }, (_, i) => v * Math.sin(i / 5));
+{
+  const c = cutter(), out = [];
+  for (const p of [tone(1, 20), tone(2), tone(1, 20), tone(1), tone(1, 20)]) for (let i = 0; i < p.length; i += 3000) out.push(...c.push(p.subarray(i, i + 3000)));   // odd sizes on purpose
+  assert.equal(out.length, 2);
+  assert.ok(Math.abs(out[0].start - 0.7) < 0.05 && Math.abs(out[1].start - 3.7) < 0.1, 'starts just before the sound: ' + out.map(u => u.start));
+  assert.equal(c.open(), null);                    // quiet: nothing is being said
+  assert.equal(c.end, 6 * 16000);
+  c.push(tone(1)); assert.ok(c.open()); assert.equal(c.flush().length, 1); assert.equal(c.flush().length, 0);
+  assert.equal(c.skip(20 * 16000).length, 0); c.push(tone(1)); assert.ok(Math.abs(c.open().start - 20) < 0.05);   // a gap in the audio moves the clock
+  const long = cutter(), cut = long.push(tone(30));
+  assert.ok(cut.length >= 2 && cut.every(u => u.pcm.length <= 12.1 * 16000), 'someone who never pauses is still captioned');
+}
+assert.equal(settled('So the beta', 'So the beta opens'), 'So the beta'.length);
+assert.equal(settled('So the better', 'So, the beta opens'), 'So, the'.length);   // punctuation may still change; a different word is not settled
+assert.equal(echoes({ start: 1, end: 3, text: 'the beta opens in May' }, { start: 1.2, end: 3.1, text: 'The beta opens in May.' }), true);
+assert.equal(echoes({ start: 9, end: 10, text: 'the beta opens in May' }, { start: 1, end: 3, text: 'The beta opens in May.' }), false);
+assert.equal(echoes({ start: 1, end: 3, text: 'I will call Marta' }, { start: 1, end: 3, text: 'The beta opens in May.' }), false);
+assert.deepEqual(questions('Good. How much is 10.8 times 3? Really? ¿Cuándo abre la beta?'), ['How much is 10.8 times 3?', '¿Cuándo abre la beta?']);
+assert.equal(parseAnswer('SKIP\nnothing', []), null);
+assert.equal(parseAnswer('MEETING 00:42', ['00:42']), null);   // still being written
+assert.deepEqual(parseAnswer('MEETING 00:42\nJanuary 14\nsaid before', ['00:42']), { from: 'meeting', at: '00:42', text: 'January 14', more: '' });
+assert.equal(parseAnswer('MEETING 09:99\nJanuary 14', ['00:42']), null);   // a time that does not exist: made up
+assert.equal(parseAnswer('NOTES\n100 GB', [], false), null);   // there were no notes
+for (const t of ['This information is not provided in the captions.', 'I am not sure.', 'No se menciona en los subtítulos.', 'Unknown']) assert.equal(parseAnswer('GENERAL\n' + t, []), null, t);
+for (const t of ['Canberra', 'It cannot be larger than 100 MB', 'Request too large', 'No, 32.4']) assert.ok(parseAnswer('GENERAL\n' + t, []), t);
+assert.deepEqual(parseAnswer('NOTES - 4,200 dollars.\nFor the launch.', [], true), { from: 'notes', text: '4,200 dollars.', more: 'For the launch.' });
+{
+  const lines = Array.from({ length: 300 }, (_, i) => ({ text: i === 5 ? 'The budget is four thousand dollars.' : 'Something else that was said, number ' + i }));
+  const got = relevant(lines, 'What is the budget?', 2000);
+  assert.ok(got.includes(lines[5]) && got.includes(lines[299]) && got.length < 60);   // an old line that matters, and the latest ones
+  assert.deepEqual(got, lines.filter(l => got.includes(l)));                          // in the order they were said
+}
 
 // webhook signature: hex or base64 of HMAC-SHA256(raw body), nothing else
 const body = Buffer.from('{"type":"donation.created","data":{"supporter_email":"Ana@Example.com"}}');

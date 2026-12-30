@@ -103,6 +103,9 @@ h2{margin:0;font-size:18px;font-weight:600;overflow-wrap:anywhere}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
 #segs time{flex:0 0 56px;font-size:13px;font-weight:600;color:#4F46E5;font-variant-numeric:tabular-nums;padding-top:3px}
 #segs span{font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+#segs small{display:block;font-size:13px;color:#5C5B66}
+#segs small.warn{color:#92400E}
+#segs span b{display:block;font-size:17px;font-weight:600}
 .prose{gap:12px}
 .prose h3{margin:8px 0 0;font-size:15px;font-weight:600}
 .prose p{margin:0;font-size:15px;line-height:1.65;color:#3F3F46}
@@ -172,6 +175,108 @@ code{font-size:13px;background:#F1F0EC;padding:6px 8px;border-radius:6px;overflo
 #segs .gap{align-items:center;font-size:13px;color:#5C5B66}
 #segs .gap i{flex:0 0 56px;height:2px;border-radius:1px;background:#D97706}
 #segs .gap.cut i{background:#5C5B66}
+
+
+/* ---- live meetings ---- */
+.opts{display:flex;flex-wrap:wrap;gap:12px;border:none;margin:0;padding:0;min-width:0}
+.opts legend,.lab{font-size:14px;font-weight:600;padding:0;margin-bottom:10px}
+.opt{flex:1 1 260px;min-width:0;display:flex;gap:14px;padding:18px;border:2px solid #E6E4DE;border-radius:14px;cursor:pointer}
+.opt:has(:checked){border-color:#4F46E5;background:#FAFAFE}
+.opt input,.tick input{width:20px;height:20px;margin:2px 0 0;accent-color:#4F46E5;flex:none}
+.opt b{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;margin-bottom:5px}
+.opt b .i{color:#4F46E5}
+.opt span span{font-size:14px;line-height:1.5;color:#5C5B66}
+.tick{display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px;font-weight:600;cursor:pointer}
+.tick input{margin:0}
+textarea{width:100%;padding:14px;border:1px solid #D9D7D0;border-radius:10px;background:#FAF9F6;font:inherit;font-size:15px;line-height:1.5;resize:vertical;color:inherit}
+textarea:focus{outline:none;border-color:#4F46E5;box-shadow:0 0 0 3px rgba(79,70,229,.16)}
+#mode{align-self:flex-start}
+#mode button{display:flex;align-items:center;gap:8px}
+#liveSetup{display:flex;flex-direction:column;gap:22px}
+.meeting .page{display:none}
+#meet{display:flex;flex-direction:column;height:100dvh;background:inherit}
+#meet>header{flex-wrap:nowrap}
+.mid{display:flex;align-items:center;gap:14px;min-width:0}
+.mid h2{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em;outline:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.on-air{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#B42318;white-space:nowrap}
+.on-air::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.still .on-air{color:#5C5B66}
+#mClock{font-family:var(--mono);font-size:14px;color:#5C5B66}
+#meet:not(.still) .logo .eq i{animation:eq var(--t) ease-in-out var(--d) infinite alternate}
+#meet>header .icons{align-items:center}
+#meet>header .icon::after{bottom:auto;top:calc(100% + 8px);z-index:3}
+#mPause .go-on,#mPause.off .hold{display:none}
+#mPause.off .go-on{display:block}
+#mPause.off{color:#B42318}
+#mEnd{margin-left:8px;white-space:nowrap}
+#mEnd b{display:none;font-weight:600}
+.room{flex:1;min-height:0;display:flex;gap:24px;padding:24px 32px}
+#mCaps{flex:1;min-width:0;overflow:auto;background:#FFF;border:1px solid #E6E4DE;border-radius:16px;padding:32px 40px;display:flex;flex-direction:column}
+#mList{margin-top:auto;max-width:760px;display:flex;flex-direction:column;gap:24px}
+#mWait{margin:auto;font-size:15px;color:#5C5B66;text-align:center}
+.say>div{display:flex;gap:10px;align-items:baseline;font-size:13px;margin-bottom:6px}
+.say b{font-weight:600}
+.say.mine b{color:#3730A3}
+.say time{font-family:var(--mono);color:#5C5B66}
+.say p{margin:0;font-size:18px;line-height:1.65;overflow-wrap:anywhere;text-wrap:pretty}
+.say mark{background:#E8E6FC;color:inherit;border-radius:4px;padding:2px 4px}
+.soft{color:#6B6A75}
+.caret{display:inline-block;width:2px;height:1em;margin-left:4px;vertical-align:-2px;background:#4F46E5}
+#mSide{flex:0 0 380px;min-height:0;display:flex;flex-direction:column;gap:12px}
+#mSide h2{display:flex;align-items:center;gap:8px;min-height:36px}
+#mSide h2 .i{color:#4F46E5}
+.scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;margin:-4px;padding:4px}
+#mAnswers{display:contents}
+#mListen{display:flex;align-items:center;gap:12px;flex:none;min-height:52px;padding:0 18px;border:1px dashed #C9C5F5;border-radius:14px;font-size:14px;color:#5C5B66;background:#FAFAFE}
+#mListen .eq{color:#4F46E5}
+.ans{flex:none;background:#FFF;border:1px solid #E6E4DE;border-radius:14px;padding:16px 8px 8px 18px;display:flex;flex-direction:column;gap:6px;animation:rise .35s var(--ease)}
+.ans.new{background:#F1F0FE;border-color:#C9C5F5}
+.ans p,.ans h3{margin:0;padding-right:10px;overflow-wrap:anywhere}
+.ans .q{font-size:13px;line-height:1.45;color:#5C5B66}
+.ans h3{font-size:18px;line-height:1.35;font-weight:600}
+.ans .more{font-size:14px;line-height:1.55;color:#3F3F46}
+.ans .more:empty,.busy-a h3,.busy-a .more,.busy-a .icons{display:none}
+.ans .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.ans .src{border:none;background:none;padding:0;min-height:44px;text-align:left;font-size:13px;font-weight:600;color:#3730A3}
+.ans .src:disabled{opacity:1;font-weight:400;color:#5C5B66;cursor:default}
+.ans .src.warn:disabled{color:#92400E}
+.busy-a .src:disabled{font-weight:600;color:#3730A3}
+.sk2{display:none;height:14px;margin-right:10px;border-radius:6px;background:linear-gradient(90deg,#DEDBF8 35%,#F7F6FE 50%,#DEDBF8 65%);background-size:300% 100%;animation:shimmer 1.6s linear infinite}
+.busy-a .sk2{display:block}
+.ans .icon{color:#5C5B66}
+#mMore{display:none;align-self:flex-start;border:none;background:none;min-height:44px;padding:0;font-size:14px;font-weight:600;color:#3730A3}
+#mNote{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 32px;background:#FEF3E2;color:#92400E;font-size:14px;font-weight:500}
+#mAway{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:100dvh;font-size:16px;color:#3F3F46}
+.mini .room{flex-direction:column-reverse;padding:0;gap:0}
+.mini #mCaps{flex:0 0 200px;background:#17171A;color:#FFF;border:none;border-radius:0;padding:20px}
+.mini #mCaps .say p{font-size:20px;line-height:1.5}
+.mini #mCaps time,.mini .soft,.mini #mWait{color:#B5B4BE}
+.mini #mCaps .mine b{color:#C9C5F5}
+.mini mark{background:#3730A3}
+.mini .caret{background:#C9C5F5}
+.mini #mSide{flex:1;padding:12px 16px 0;background:#FFF}
+.mini>header{order:3;background:#17171A;color:#FFF;border:none;padding:4px 12px 8px 20px;gap:8px}
+.mini>header .logo,.mini>header h2,.mini #mEnd{display:none}
+.mini .on-air{color:#FFB4AB}
+.mini #mClock,.mini.still .on-air{color:#B5B4BE}
+.mini>header .icon{color:#FFF}
+.mini>header .icon:hover{background:#3F3F46}
+.mini>header .icon::after{top:auto;bottom:calc(100% + 8px);background:#FFF;color:#17171A}
+.mini #mNote{padding:0 16px}
+@media(max-width:900px){
+#meet:not(.mini)>header{padding:10px 12px 10px 16px;gap:8px}
+#meet:not(.mini) .logo,#meet:not(.mini) .btn span{display:none}
+#meet:not(.mini) #mEnd b{display:inline}
+#meet:not(.mini) .mid{flex-wrap:wrap;gap:2px 8px}
+#meet:not(.mini) .mid h2{flex:1 1 100%;font-size:16px}
+#meet:not(.mini) .room{flex-direction:column;padding:0;gap:0}
+#meet:not(.mini) #mCaps{border:none;border-radius:0;padding:20px 16px}
+#meet:not(.mini) .say p{font-size:17px}
+#meet:not(.mini) #mSide{flex:0 0 auto;max-height:55%;padding:8px 16px 16px;border-top:1px solid #E6E4DE;background:#F4F3EF}
+#meet:not(.mini) #mMore:not([hidden]){display:block}
+#meet:not(.mini):not(.all) .ans:nth-child(n+2){display:none}
+#mNote{padding:0 16px}
+}
 
 /* ---- motion: state and feedback only. Everything here is transform/opacity/colour, and all of it is off under reduced motion. ---- */
 :root{--ease:cubic-bezier(.22,1,.36,1);--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
@@ -303,10 +408,14 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
 
   <main>
     <section class="card">
+      <div class="seg" role="group" aria-label="{{srcLabel}}" id="mode">
+        <button data-m="file" aria-pressed="true"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>{{tabFile}}</button>
+        <button data-m="live" aria-pressed="false"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>{{tabLive}}</button>
+      </div>
       <div class="split">
         <div>
           <h1>{{h1}}</h1>
-          <span class="sub">{{sub}}</span>
+          <span class="sub" id="h1sub">{{sub}}</span>
         </div>
         <div>
           <div class="muted" style="font-weight:500;margin-bottom:6px">{{language}}</div>
@@ -319,6 +428,7 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
         </div>
       </div>
 
+      <div id="fileMode" style="display:contents">
       <div class="drop" id="drop">
         <div class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/></svg><span class="eq"><i></i><i></i><i></i><i></i><i></i></span></div>
         <strong id="dropTitle">{{dropTitle}}</strong>
@@ -371,6 +481,23 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
         <span class="sub" style="font-size:13px" id="status" role="status" aria-live="polite">{{noFile}}</span>
         <button class="go" id="go" disabled>{{transcribe}}</button>
       </div>
+      </div>
+
+      <form id="liveSetup" hidden>
+        <fieldset class="opts" id="lFrom"><legend>{{listenTo}}</legend>
+          <label class="opt"><input type="radio" name="from" value="call" checked><span><b><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v5"/></svg>{{callT}}</b><span>{{callD}}</span></span></label>
+          <label class="opt"><input type="radio" name="from" value="room"><span><b><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>{{roomT}}</b><span>{{roomD}}</span></span></label>
+        </fieldset>
+        <div>
+          <label class="tick"><input type="checkbox" id="lAns" checked>{{ansOn}}</label>
+          <div id="lNotesBox" style="margin-top:12px"><label for="lNotes" class="lab" style="display:block">{{notesL}} <span class="sub" style="font-weight:400">{{optional}}</span></label>
+          <textarea id="lNotes" rows="4" maxlength="4000" placeholder="{{notesPh}}"></textarea></div>
+        </div>
+        <div class="split" style="align-items:center">
+          <span class="sub" id="lMsg" role="status" style="max-width:52ch;line-height:1.5">{{consent}}</span>
+          <button class="go" id="lGo"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>{{startCap}}</span></button>
+        </div>
+      </form>
       <ul class="chips">
         <li><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13"/><path d="M12 7c-1.500-3-5-3.500-5-1.500S9.500 7 12 7zm0 0c1.500-3 5-3.500 5-1.500S14.500 7 12 7z"/></svg>{{chipFree}}</li>
         <li><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-5.500 7-5.500s6 1.500 7 5.500"/><path d="M4 4l16 16"/></svg>{{chipNoSign}}</li>
@@ -390,6 +517,7 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
             <button data-v="stamps" title="{{viewStamps}}"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>{{viewStamps}}</b></span></button>
             <button data-v="paras" title="{{viewParas}}"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span><b>{{viewParas}}</b></span></button>
             <button data-v="summary" title="{{viewSummary}}"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z"/><path d="M19 16v4M17 18h4"/></svg><span><b>{{viewSummary}}</b></span></button>
+            <button data-v="answers" title="{{answers}}" id="vAns" hidden><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 10.500h8"/></svg><span><b>{{answers}}</b></span></button>
           </div>
         <div class="icons">
           <button class="icon" id="copy" data-tip="{{copy}}" aria-label="{{copy}}">
@@ -421,6 +549,28 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
   <a class="made" href="https://santisiordia.com"><span class="ss" aria-hidden="true">S</span>{{madeBy}}<svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
 </footer>
 </div>
+
+<section id="meet" hidden aria-labelledby="mName">
+  <header>
+    <div class="mid"><span class="logo" aria-hidden="true"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></span><h2 id="mName" tabindex="-1"></h2><span class="on-air" id="mState" role="status"></span><span id="mClock"></span></div>
+    <div class="icons">
+      <button class="icon" id="mPause"><svg class="hold" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="go-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button class="icon" id="mFloat" data-tip="{{float}}" aria-label="{{float}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="11" width="6" height="6" rx="1"/></svg></button>
+      <button class="btn dark" id="mEnd" aria-label="{{endM}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>{{endM}}</span><b>{{endShort}}</b></button>
+    </div>
+  </header>
+  <div id="mNote" role="status" hidden><span id="mNoteT"></span><button class="icon" id="mAgain" data-tip="{{shareAgain}}" aria-label="{{shareAgain}}" hidden><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v5"/></svg></button></div>
+  <div class="room">
+    <section id="mCaps" aria-label="{{tabLive}}" tabindex="0"><p id="mWait">{{waitWords}}</p><div id="mList"></div></section>
+    <section id="mSide" aria-label="{{answers}}">
+      <h2><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 10.500h8"/></svg>{{answers}}</h2>
+      <div class="scroll"><div id="mListen"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>{{listening}}</div><div id="mAnswers" aria-live="polite"></div></div>
+      <button id="mMore" hidden>{{earlier}}</button>
+    </section>
+  </div>
+</section>
+<div id="mAway" hidden>{{floating}}<button class="btn">{{unfloat}}</button></div>
+<template id="mCard"><article class="ans"><p class="q"></p><i class="sk2" style="width:55%"></i><i class="sk2" style="width:88%"></i><h3></h3><p class="more"></p><div class="foot"><button class="src" disabled></button><span class="icons"><button class="icon copy" data-tip="{{copyAns}}" aria-label="{{copyAns}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></button><button class="icon drop-it" data-tip="{{dismiss}}" aria-label="{{dismiss}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div></article></template>
 
 <dialog id="modal" aria-labelledby="mTitle">
   <div class="split" style="flex-wrap:nowrap">
@@ -498,7 +648,9 @@ const paras = it => {
   if (cur) out.push(cur);
   return out.map(p => p.replace(/(?<![\p{L}\p{N}])(\p{L}+)(?:[\s,]+\1)+(?![\p{L}\p{N}])/giu, '$1'));
 };
-const plain = it => view === 'summary' ? (it.summary || '').replace(/^## (.*)$/gm, '\n$1:').trim() : view === 'paras' ? paras(it).join('\n\n') : it.segments.map(s => `[${clock(s.start)}] ${s.text}`).join('\n');
+const ansFrom = a => a.from === 'meeting' ? T.fromMeeting.replace('{t}', a.at) : a.from === 'notes' ? T.fromNotes : T.fromGeneral;
+const viewOf = it => view === 'answers' && !it.answers?.length ? 'paras' : view;   // only live meetings have answers
+const plain = (it, view = viewOf(it)) => view === 'answers' ? it.answers.map(a => `[${clock(a.start)}] ${a.q}\n${a.text}${a.more ? '\n' + a.more : ''}\n(${ansFrom(a)})`).join('\n\n') : view === 'summary' ? (it.summary || '').replace(/^## (.*)$/gm, '\n$1:').trim() : view === 'paras' ? paras(it).join('\n\n') : it.segments.map(s => `[${clock(s.start)}] ${s.text}`).join('\n');
 
 // ---- library: this browser only ----
 let items = JSON.parse(localStorage.getItem('transcripts') || '[]'), current = items[0]?.id, file = null, lang = 'auto', busy = false, fresh = null;
@@ -525,9 +677,12 @@ function renderDoc() {
   const it = items.find(x => x.id === current);
   $('#doc').hidden = !it;
   if (!it) return;
+  const view = viewOf(it);
+  $('#vAns').hidden = !it.answers?.length;
   $('#docName').textContent = it.name;
   $('#docMeta').textContent = `${langName(it.language)}, ${day(it.at)}, ${hour(it.at)}` + (it.gaps ? `. ${T.origTimes}` : '') + (it.polish ? ` · ${T.polishing}` : '');
   for (const b of $('#view').children) b.setAttribute('aria-pressed', b.dataset.v === view);
+  if (view === 'answers') return $('#segs').replaceChildren(...it.answers.map(a => el('div', {}, el('time', {}, clock(a.start)), el('span', {}, el('small', {}, a.q), el('b', {}, a.text), a.more || '', el('small', { className: a.from === 'general' ? 'warn' : '' }, ansFrom(a))))), el('p', { className: 'hint' }, T.ansNote));
   if (view === 'summary') {
     const lines = (it.summary || '').replace(/\*\*/g, '').split('\n').map(l => l.trim()).filter(Boolean);
     if (!it.summary && it.polish) {   // being written: a live waveform, the label, and the shape of what is coming
@@ -927,6 +1082,49 @@ $('#cSave').onclick = () => {
   make();
 };
 
+// ---- live meetings (public/live.js) ----
+const liveJs = () => import('/public/live.js?v={{liveV}}');
+const heads = { file: [$('main h1').textContent, $('#h1sub').textContent], live: [T.liveH, T.liveSub] };
+const canShare = !!navigator.mediaDevices?.getDisplayMedia;
+$('#mode').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const m = b.dataset.m;
+  for (const x of $('#mode').children) x.setAttribute('aria-pressed', x === b);
+  $('#fileMode').hidden = m === 'live'; $('#liveSetup').hidden = m !== 'live';
+  [$('main h1').textContent, $('#h1sub').textContent] = heads[m];
+  thumb();
+  if (m === 'live') { liveJs().catch(() => {}); liveMsg(); }
+};
+$('#lFrom').hidden = !canShare;   // phones cannot share a call's sound: the microphone is all there is
+$('#lAns').onchange = e => { $('#lNotesBox').hidden = !e.target.checked; };
+function liveMsg(text) {
+  const k = localStorage.getItem('apiKey');
+  $('#lMsg').textContent = text || (k ? T.consent : T.needKey);
+  $('#lGo span').textContent = k ? T.startCap : T.addKey; $('#lGo').disabled = false; $('#lGo').classList.remove('loading');
+}
+$('#liveSetup').onsubmit = async e => {
+  e.preventDefault();
+  const key = localStorage.getItem('apiKey');
+  if (!key) return openModal(T.aboutTitle);
+  $('#lGo').disabled = true; $('#lGo span').textContent = T.starting;
+  const keepIt = it => { if (!it) return; const i = items.findIndex(x => x.id === it.id); if (i >= 0) items[i] = it; else items.unshift(it); save(); };
+  try {
+    await (await liveJs()).start({ T, el, clock, key, call: canShare && $('#liveSetup').elements.from.value === 'call', language: lang, mixed: $('#langs [aria-pressed=true]').hasAttribute('data-mixed'),
+      answers: $('#lAns').checked, notes: $('#lNotes').value, save: keepIt, source: ansFrom,
+      ended: (it, why) => {
+        liveMsg(T[why] || (it ? '' : T.noWords));
+        if (!it) return render();
+        keepIt(it); current = fresh = it.id; render(); fresh = null; $('#doc').scrollIntoView({ block: 'start' });
+        if (it.polish) tidy(it.id);
+      } });
+    liveMsg();
+  } catch (err) {
+    if (err.status === 401) localStorage.removeItem('apiKey');
+    liveMsg(err.server !== undefined ? T.failed.replace('{e}', tr(err.server) || T.offline) : T[err.message] || T.failed.replace('{e}', T.offline));
+    if (!T[err.message] && err.server === undefined) console.warn('live:', err);
+  }
+};
+
 // ---- modal ----
 const modal = $('#modal');
 function openModal(title) { $('#mTitle').textContent = title; showKey(); modal.showModal(); }
@@ -941,7 +1139,7 @@ $('#claim').onsubmit = async e => {
   e.preventDefault();
   const res = await fetch('/api/claim', { method: 'POST', body: JSON.stringify({ email: $('#email').value }) });
   const r = await res.json();
-  if (r.key) { localStorage.setItem('apiKey', r.key); showKey(); }
+  if (r.key) { localStorage.setItem('apiKey', r.key); showKey(); liveMsg(); }
   else $('#keyMsg').textContent = res.status === 404 ? T.keyNone : tr(r.error);
 };
 
