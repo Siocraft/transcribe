@@ -7,9 +7,13 @@ Free audio transcription at **[transcribe.santisiordia.com](https://transcribe.s
 - REST API with Swagger docs at [/docs](https://transcribe.santisiordia.com/docs).
 - If it saves you time, [buy me a coffee](https://buymeacoffee.com/santisiordia). Supporters get an API key with higher limits.
 
+## Files over 100 MB, and cutting parts out
+
+Uploads stop at 100 MB (Cloudflare's free plan), so the page makes bigger files smaller **in the browser, before anything is uploaded**: mono 24 kbps speech audio, with pauses over 2 seconds shortened to half a second. The page then puts every timestamp back where it was in the original. The same step can leave out parts you mark on the waveform, for a file of any size. It is [`public/shrink.js`](public/shrink.js), on top of [Mediabunny](https://mediabunny.dev) (`public/mediabunny.min.js`, MPL-2.0, unmodified), loaded only when needed. It needs a browser that can encode Opus or AAC (WebCodecs); others are told what to do instead. The API does not do this: send it files under 100 MB.
+
 ## Your data: check it yourself
 
-The whole server is one file, [`server.mjs`](server.mjs), with no dependencies.
+The whole server is one file, [`server.mjs`](server.mjs), with no dependencies. If you cut a part out after your file was uploaded, that upload is deleted before the shorter one is sent.
 
 | What | Where it lives | When it goes away | Code |
 |---|---|---|---|

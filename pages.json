@@ -16,7 +16,7 @@
       "mixed": "Mixed",
       "mixedTip": "Detects the main language. The model follows one language per file, so words in a second language can come out less accurate.",
       "dropTitle": "Drop an audio file here",
-      "dropSub": "MP3, M4A, WAV, OGG, OPUS or WEBM. Up to 100 MB and 3 hours.",
+      "dropSub": "MP3, M4A, WAV, OGG, OPUS or WEBM. Up to 3 hours. Over 100 MB, we make it smaller for you first.",
       "choose": "Choose file",
       "noFile": "No file selected",
       "transcribe": "Transcribe",
@@ -24,7 +24,6 @@
       "uploading": "Uploading, {p}%",
       "queued": "In line, {n} ahead of you. Keep this tab open.",
       "working": "Getting ready.",
-      "tooBig": "That file is larger than 100 MB.",
       "failed": "That did not work: {e}",
       "offline": "could not reach the server",
       "rateLimited": "You have used your {n} transcriptions for this hour. Try again in {m} minutes.",
@@ -87,7 +86,60 @@
       "liveSoon": "It starts in about {m} min",
       "liveAfter": "It starts after the current file",
       "liveAhead": "{n} files go first",
-      "liveNote": "One file is transcribed at a time, and supporters go first. These numbers are counted in memory and never saved."
+      "liveNote": "One file is transcribed at a time, and supporters go first. These numbers are counted in memory and never saved.",
+      "preparing": "Preparing...",
+      "waveLabel": "Waveform of the recording",
+      "voices": "Voices",
+      "silence": "Silence, shortened",
+      "prepTitle": "Making your file smaller",
+      "prepText": "{f} is {a} and uploads stop at 100 MB. We are shortening the silences and compressing the sound, so you do not have to.",
+      "readTitle": "Reading your audio",
+      "readText": "This takes a moment. It is only read here, in your browser.",
+      "prepPrivate": "This happens in your browser. Keep this tab open.",
+      "prepNothing": "This happens in your browser. Nothing has been uploaded yet. Keep this tab open.",
+      "sizeSoFar": "New size so far",
+      "smaller": "{a} is now {b}",
+      "cutsSaved": "Your cuts are saved",
+      "upText": "Uploading the new version. This part is quick.",
+      "readyText": "{f} is ready to transcribe. Times will still match your original recording.",
+      "uploadedTag": "Uploaded",
+      "recording": "Recording",
+      "quietGone": "Silence removed",
+      "youRemoved": "You removed",
+      "leftOver": "Left to transcribe",
+      "limit": "Limit",
+      "whatTitle": "What changed in the audio?",
+      "what1": "Pauses longer than 2 seconds were shortened to half a second.",
+      "what2": "The sound was saved as compact mono speech audio. The model listens in mono anyway.",
+      "what3": "Your original file was not touched.",
+      "overTag": "Over the 3 hour limit",
+      "overTitle": "Still too long after shortening",
+      "overText": "We removed {s} of silence, but more than 3 hours of audio are left. Cut out at least {x} that you do not need, or transcribe only the first 3 hours.",
+      "first3": "Use the first 3 hours",
+      "badTag": "File not uploaded",
+      "badTitle": "This browser cannot make the file smaller",
+      "badText": "{f} is {a} and uploads stop at 100 MB. Either of these will work:",
+      "badTry1": "Open this page in the latest Chrome or Edge",
+      "badEasy": "easiest",
+      "badTry2": "Export the recording as MP3 at 64 kbps",
+      "badAny": "any audio app",
+      "otherFile": "Choose another file",
+      "noCut": "This browser cannot open this file for cutting. You can still transcribe it.",
+      "cutParts": "Cut parts out",
+      "cutHelp": "Drag the edges around what you do not need. It will not be transcribed, and your original file is not changed.",
+      "cutPan": "Move along the recording",
+      "cutStart": "Start of the part",
+      "cutEnd": "End of the part",
+      "cutPlay": "Listen to this part",
+      "cutDel": "Remove this part",
+      "cutMark": "Drag on the waveform to mark a part.",
+      "cutAdd": "Mark a part here",
+      "cutList": "Removed parts",
+      "cutBack": "Put back {a} - {b}",
+      "cutSave": "Save cuts",
+      "origTimes": "Times match your original recording",
+      "gapQuiet": "Silence, {n}",
+      "gapCut": "You removed {n}, from {a} to {b}"
     },
     "es": {
       "about": "Acerca de y API",
@@ -105,7 +157,7 @@
       "mixed": "Mixto",
       "mixedTip": "Detecta el idioma principal. El modelo sigue un idioma por archivo, así que las palabras en un segundo idioma pueden salir menos precisas.",
       "dropTitle": "Suelta un archivo de audio aquí",
-      "dropSub": "MP3, M4A, WAV, OGG, OPUS o WEBM. Hasta 100 MB y 3 horas.",
+      "dropSub": "MP3, M4A, WAV, OGG, OPUS o WEBM. Hasta 3 horas. Si pesa más de 100 MB, primero lo reducimos por ti.",
       "choose": "Elegir archivo",
       "noFile": "Ningún archivo seleccionado",
       "transcribe": "Transcribir",
@@ -113,7 +165,6 @@
       "uploading": "Subiendo, {p}%",
       "queued": "En fila, {n} antes que tú. Deja esta pestaña abierta.",
       "working": "Preparando.",
-      "tooBig": "Ese archivo pesa más de 100 MB.",
       "failed": "No funcionó: {e}",
       "offline": "no se pudo conectar con el servidor",
       "rateLimited": "Ya usaste tus {n} transcripciones de esta hora. Intenta de nuevo en {m} minutos.",
@@ -189,7 +240,60 @@
       "liveSoon": "Empieza en unos {m} min",
       "liveAfter": "Empieza después del archivo actual",
       "liveAhead": "{n} archivos van primero",
-      "liveNote": "Se transcribe un archivo a la vez y quienes apoyan el proyecto van primero. Estos números se cuentan en memoria y nunca se guardan."
+      "liveNote": "Se transcribe un archivo a la vez y quienes apoyan el proyecto van primero. Estos números se cuentan en memoria y nunca se guardan.",
+      "preparing": "Preparando...",
+      "waveLabel": "Forma de onda de la grabación",
+      "voices": "Voces",
+      "silence": "Silencio, acortado",
+      "prepTitle": "Estamos reduciendo tu archivo",
+      "prepText": "{f} pesa {a} y el límite es 100 MB. Acortamos los silencios y comprimimos el sonido por ti.",
+      "readTitle": "Leyendo tu audio",
+      "readText": "Tarda un momento. Solo se lee aquí, en tu navegador.",
+      "prepPrivate": "Esto ocurre en tu navegador. Deja esta pestaña abierta.",
+      "prepNothing": "Esto ocurre en tu navegador. Todavía no se ha subido nada. Deja esta pestaña abierta.",
+      "sizeSoFar": "Tamaño hasta ahora",
+      "smaller": "{a} ahora son {b}",
+      "cutsSaved": "Tus cortes están guardados",
+      "upText": "Subiendo la nueva versión. Esta parte es rápida.",
+      "readyText": "{f} está listo para transcribir. Los tiempos seguirán coincidiendo con tu grabación original.",
+      "uploadedTag": "Subido",
+      "recording": "Grabación",
+      "quietGone": "Silencio eliminado",
+      "youRemoved": "Quitaste",
+      "leftOver": "Queda por transcribir",
+      "limit": "Límite",
+      "whatTitle": "¿Qué cambió en el audio?",
+      "what1": "Las pausas de más de 2 segundos se acortaron a medio segundo.",
+      "what2": "El sonido se guardó como audio de voz compacto en mono. El modelo escucha en mono de todos modos.",
+      "what3": "Tu archivo original no se modificó.",
+      "overTag": "Supera el límite de 3 horas",
+      "overTitle": "Sigue siendo demasiado largo",
+      "overText": "Quitamos {s} de silencio, pero quedan más de 3 horas de audio. Quita al menos {x} que no necesites, o transcribe solo las primeras 3 horas.",
+      "first3": "Usar las primeras 3 horas",
+      "badTag": "Archivo no subido",
+      "badTitle": "Este navegador no puede reducir el archivo",
+      "badText": "{f} pesa {a} y el límite es 100 MB. Cualquiera de estas opciones funciona:",
+      "badTry1": "Abre esta página en la última versión de Chrome o Edge",
+      "badEasy": "lo más fácil",
+      "badTry2": "Exporta la grabación como MP3 a 64 kbps",
+      "badAny": "cualquier app de audio",
+      "otherFile": "Elegir otro archivo",
+      "noCut": "Este navegador no puede abrir este archivo para cortarlo. Aun así puedes transcribirlo.",
+      "cutParts": "Quitar partes",
+      "cutHelp": "Mueve los bordes hasta marcar lo que sobra. No se transcribirá, y tu archivo original no cambia.",
+      "cutPan": "Moverse por la grabación",
+      "cutStart": "Inicio de la parte",
+      "cutEnd": "Final de la parte",
+      "cutPlay": "Escuchar esta parte",
+      "cutDel": "Quitar esta parte",
+      "cutMark": "Arrastra sobre la onda para marcar una parte.",
+      "cutAdd": "Marcar una parte aquí",
+      "cutList": "Partes quitadas",
+      "cutBack": "Restaurar {a} - {b}",
+      "cutSave": "Guardar cortes",
+      "origTimes": "Los tiempos coinciden con tu grabación original",
+      "gapQuiet": "Silencio, {n}",
+      "gapCut": "Quitaste {n}, de {a} a {b}"
     }
   },
   "pages": [
@@ -213,7 +317,7 @@
         {
           "h": "Free, and nothing is kept",
           "p": [
-            "There is no account and no paid plan. Each person can transcribe 3 files per hour, up to 3 hours and 100 MB each.",
+            "There is no account and no paid plan. Each person can transcribe 3 files per hour, up to 3 hours each. Files over 100 MB are made smaller in your browser before they upload.",
             "Your audio is deleted the moment the transcript is produced. Transcripts are saved in your own browser, not on the server. The project is open source, so anyone can <a href=\"https://github.com/SantiagoSiordia/transcribe\">read the code</a> and confirm it. See the <a href=\"/privacy\">privacy page</a> for the details."
           ]
         }
@@ -251,7 +355,7 @@
           "h": "Turn an MP3 into text",
           "p": [
             "Interviews, lectures, podcasts and meeting recordings usually end up as MP3 files. Drop one above and you get the full text, split into segments with the time each one starts, so you can jump back to the right spot in the recording.",
-            "MP3 files of up to 100 MB are accepted, which is about 3 hours of speech at a typical podcast bitrate. If your file is larger, exporting it as mono at 64 kbps keeps speech clear and makes it much smaller."
+            "MP3 files of up to 3 hours are accepted. If yours is over 100 MB, the page makes it smaller in your browser before uploading: it shortens long silences and compresses the sound, and the times still match your original."
           ]
         }
       ],
@@ -295,7 +399,7 @@
         },
         {
           "q": "How long can the recording be?",
-          "a": "Up to 3 hours and 100 MB per file."
+          "a": "Up to 3 hours per file. If it is over 100 MB, the page makes it smaller before uploading."
         },
         {
           "q": "Is my recording kept?",
@@ -328,7 +432,7 @@
         },
         {
           "q": "Can it handle a long memo?",
-          "a": "Yes, up to 3 hours and 100 MB per file."
+          "a": "Yes, up to 3 hours per file. If it is over 100 MB, the page makes it smaller before uploading."
         },
         {
           "q": "Who can hear my memo?",
@@ -420,7 +524,7 @@
         {
           "h": "Gratis, y no se guarda nada",
           "p": [
-            "No hay cuenta ni plan de pago. Cada persona puede transcribir 3 archivos por hora, de hasta 3 horas y 100 MB cada uno.",
+            "No hay cuenta ni plan de pago. Cada persona puede transcribir 3 archivos por hora, de hasta 3 horas cada uno. Los archivos de más de 100 MB se reducen en tu navegador antes de subirse.",
             "Tu audio se borra en el momento en que se genera la transcripción. Las transcripciones se guardan en tu propio navegador, no en el servidor. El proyecto es de código abierto, así que cualquiera puede <a href=\"https://github.com/SantiagoSiordia/transcribe\">leer el código</a> y confirmarlo. Los detalles están en la <a href=\"/es/privacidad\">página de privacidad</a>."
           ]
         }
@@ -458,7 +562,7 @@
           "h": "Convierte un MP3 en texto",
           "p": [
             "Entrevistas, clases, podcasts y grabaciones de reuniones suelen terminar como archivos MP3. Suelta uno arriba y recibes el texto completo, dividido en segmentos con el momento en que empieza cada uno, para volver al punto exacto de la grabación.",
-            "Se aceptan MP3 de hasta 100 MB, que son unas 3 horas de voz con la calidad habitual de un podcast. Si tu archivo pesa más, exportarlo en mono a 64 kbps mantiene la voz clara y lo hace mucho más ligero."
+            "Se aceptan MP3 de hasta 3 horas. Si el tuyo pesa más de 100 MB, la página lo reduce en tu navegador antes de subirlo: acorta los silencios largos y comprime el sonido, y los tiempos siguen coincidiendo con tu original."
           ]
         }
       ],
@@ -502,7 +606,7 @@
         },
         {
           "q": "¿Cuánto puede durar la grabación?",
-          "a": "Hasta 3 horas y 100 MB por archivo."
+          "a": "Hasta 3 horas por archivo. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
         },
         {
           "q": "¿Se guarda mi grabación?",
@@ -535,7 +639,7 @@
         },
         {
           "q": "¿Sirve para notas largas?",
-          "a": "Sí, hasta 3 horas y 100 MB por archivo."
+          "a": "Sí, hasta 3 horas por archivo. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
         },
         {
           "q": "¿Quién puede escuchar mi nota?",

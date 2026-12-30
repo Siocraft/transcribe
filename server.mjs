@@ -391,6 +391,7 @@ const ICONS = [
 export function buildPages() {
   const tpl = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
   const { strings, pages } = JSON.parse(fs.readFileSync(path.join(DIR, 'pages.json'), 'utf8'));
+  const shrinkV = crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, 'public/shrink.js'))).digest('hex').slice(0, 8);   // /public is cached for a day; a changed file gets a new address
   const out = new Map();
   for (const p of pages) {
     const url = ORIGIN + (p.path === '/' ? '/' : p.path), alt = pages.find(x => x.path === p.alt);
@@ -404,7 +405,7 @@ export function buildPages() {
     if (p.faq) ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage',
       mainEntity: p.faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })) });
     const nav = pages.filter(x => x.lang === p.lang && x.path !== p.path).map(x => `<a href="${x.path}">${x.nav}</a>`).join('');
-    out.set(p.path, fill(tpl, { ...strings[p.lang], lang: p.lang, title: esc(p.title), description: esc(p.description), h1: p.h1, sub: p.sub,
+    out.set(p.path, fill(tpl, { ...strings[p.lang], shrinkV, lang: p.lang, title: esc(p.title), description: esc(p.description), h1: p.h1, sub: p.sub,
       canonical: url, hreflang, content, nav, jsonld: json(ld), T: json(strings[p.lang]), origin: ORIGIN, repo: REPO, coffee: COFFEE,
       home: p.lang === 'en' ? '/' : '/es', enPath: p.lang === 'en' ? p.path : alt?.path || '/', esPath: p.lang === 'es' ? p.path : alt?.path || '/es',
       enCur: p.lang === 'en' ? 'aria-current="page"' : '', esCur: p.lang === 'es' ? 'aria-current="page"' : '' }));
@@ -420,7 +421,7 @@ const DOCS = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 const MIME = { '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
 
 // ---- http -------------------------------------------------------------------
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'";
 const send = (res, code, body, type = 'application/json', extra = {}) => {
   const text = /^(text|application\/(json|xml))/.test(type);
   res.writeHead(code, { 'Content-Type': type + (text ? '; charset=utf-8' : ''), 'Cache-Control': 'no-store',

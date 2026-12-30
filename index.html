@@ -74,6 +74,7 @@ h2{margin:0;font-size:18px;font-weight:600;overflow-wrap:anywhere}
 .icon.danger:hover{background:#FCECEA}
 .icon::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);right:0;background:#17171A;color:#FFF;font-size:12px;font-weight:500;padding:6px 10px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}
 .icon:hover::after,.icon:focus-visible::after{opacity:1}
+.icon:disabled{opacity:.4}
 #segs{background:#FAF9F6;border:1px solid #ECEAE4;border-radius:12px;padding:8px 20px;max-height:60vh;overflow:auto}
 #segs div{display:flex;gap:16px;padding:14px 0;border-bottom:1px solid #ECEAE4}
 #segs div:last-child{border-bottom:none}
@@ -119,6 +120,58 @@ dialog p{margin:0;font-size:14px;line-height:1.6;color:#3F3F46}
 code{font-size:13px;background:#F1F0EC;padding:6px 8px;border-radius:6px;overflow-wrap:anywhere;user-select:all}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 [hidden]{display:none!important}
+
+/* ---- big files and the cut editor ---- */
+.panel{border:1px solid #C9C5F5;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:16px;background:#FAFAFE;min-width:0}
+.panel p{margin:0;font-size:14px;line-height:1.55;color:#3F3F46;max-width:62ch}
+.panel .stat{border-bottom:none;border-top:1px solid #E8E6FC;padding:10px 0}
+.panel .bar{display:block;width:100%}
+.note2{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.5;color:#3730A3}
+.tag{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#15803D}
+.tag.warn{color:#B45309}
+.wave{display:flex;align-items:center;height:72px}
+.wave>span{flex:0 0 auto;width:calc(100%/var(--n));height:100%;display:flex;align-items:center;justify-content:center;transition:width .5s var(--ease)}
+.wave>span::before{content:"";width:58%;min-width:1.5px;height:calc(var(--v,.06)*100%);border-radius:2px;background:#D5D2F3;transition:background-color .2s,height .2s}
+.wave>.on::before{background:#4F46E5}
+.wave>.quiet::before{background:#D97706}
+.wave>.cut::before{background:#D9D7D0}
+.wave.fold>.quiet,.wave.fold>.cut{width:3px}
+.keys{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12px;color:#5C5B66}
+.keys span{display:flex;align-items:center;gap:7px}
+.keys i{width:8px;height:8px;border-radius:2px;background:#4F46E5}
+.keys i.q{background:#D97706}
+.panel summary{min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#3730A3;cursor:pointer}
+.panel summary::after{content:"+";margin-left:8px;font-size:18px;font-weight:500}
+.panel details[open] summary::after{content:"\2212"}
+.panel details{border-top:1px solid #E8E6FC;padding-top:6px}
+.panel details p{padding-bottom:8px}
+.strip{position:relative;border-radius:6px}
+.strip .wave{height:36px}
+.strip:focus-within{outline:2px solid #4F46E5;outline-offset:6px}
+.strip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:grab}
+#cWin{position:absolute;top:-4px;bottom:-4px;border:2px solid #17171A;border-radius:6px;pointer-events:none}
+#cZoom{position:relative;height:150px;cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#cZoom .wave{height:100%}
+#cZoom .wave>span{transition:none}
+#cSel{position:absolute;top:0;bottom:0;background:rgba(79,70,229,.14);pointer-events:none}
+.grip{position:absolute;top:0;bottom:0;width:44px;transform:translateX(-50%);border:none;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;cursor:ew-resize;touch-action:none}
+.grip::before{content:"";position:absolute;top:0;bottom:0;width:4px;background:#17171A}
+.grip::after{content:"";position:relative;width:18px;height:40px;border-radius:9px;background:#17171A}
+#cHead{position:absolute;top:0;bottom:0;width:2px;background:#B42318;pointer-events:none}
+.times{position:relative;height:18px;font-family:var(--mono);font-size:13px;font-weight:600}
+.times span{position:absolute;white-space:nowrap}
+.pill{align-self:center;display:flex;align-items:center;gap:4px;padding:2px 4px;border-radius:14px;background:#17171A;color:#FFF;font-size:14px;font-weight:600}
+.pill .icon{color:#FFF}
+.pill .icon:hover{background:#3F3F46}
+.pill .icon.danger:hover{background:#B42318}
+.pill .stop,.playing .play{display:none}
+.playing .stop{display:block}
+.mark{min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;color:#3F3F46}
+#cList{list-style:none;margin:0;padding:0}
+#cList li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;border-top:1px solid #E8E6FC;font-size:14px}
+#segs .gap{align-items:center;font-size:13px;color:#5C5B66}
+#segs .gap i{flex:0 0 56px;height:2px;border-radius:1px;background:#D97706}
+#segs .gap.cut i{background:#5C5B66}
 
 /* ---- motion: state and feedback only. Everything here is transform/opacity/colour, and all of it is off under reduced motion. ---- */
 :root{--ease:cubic-bezier(.22,1,.36,1);--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
@@ -214,7 +267,7 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
 .made:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(79,70,229,.45)}
 .made:hover::before{animation-duration:1.6s}
 .made:hover .i{transform:translate(3px,-3px)}
-@media(max-width:600px){#about .lbl{display:none}.made{margin:0 auto}.actions{gap:6px;flex:1 1 100%;justify-content:space-between}.actions .btn{min-height:40px;padding:0 10px;font-size:13px}.seg button{padding:0 11px}}
+@media(max-width:600px){#cCancel span{display:none}#cCancel{min-width:48px;padding:0}.panel{padding:16px}#about .lbl{display:none}.made{margin:0 auto}.actions{gap:6px;flex:1 1 100%;justify-content:space-between}.actions .btn{min-height:40px;padding:0 10px;font-size:13px}.seg button{padding:0 11px}}
 @media(max-width:900px){aside{order:2;flex-basis:100%;border-right:none;border-top:1px solid #E6E4DE}main{padding:16px}header{padding:12px 16px}.card{padding:20px}}
 </style>
 </head>
@@ -274,10 +327,47 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
         <div class="picks">
           <label class="btn outline">{{choose}}<input type="file" id="file" class="sr" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.opus,.webm,.flac,.aac,.amr,.mp4"></label>
           <button class="btn ghost" id="cancel" hidden><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span></span></button>
+          <button class="icon " id="cut" data-tip="{{cutParts}}" aria-label="{{cutParts}}" hidden><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.100 15.900M14.500 14.500L20 20M8.100 8.100L12 12"/></svg></button>
         </div>
       </div>
 
-      <div class="split" style="align-items:center">
+      <div class="panel" id="prep" hidden>
+        <div class="tag" id="pTag"></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><h2 id="pTitle"></h2><p id="pText"></p></div>
+        <div class="wave fold" id="pWave" role="img" aria-label="{{waveLabel}}"></div>
+        <div class="keys" id="pKeys"><span><i></i>{{voices}}</span><span><i class="q"></i>{{silence}}</span></div>
+        <div class="bar" id="pBar" role="progressbar" aria-label="{{prepTitle}}" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <div id="pFacts"></div>
+        <div class="note2" id="pPriv"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="pPrivT"></span></div>
+        <details id="pWhat"><summary>{{whatTitle}}</summary><p>{{what1}}</p><p>{{what2}}</p><p>{{what3}}</p></details>
+        <div class="split" style="align-items:center">
+          <div class="icons"><button class="icon " id="pCancel" data-tip="{{remove}}" aria-label="{{remove}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button class="icon " id="pCut" data-tip="{{cutParts}}" aria-label="{{cutParts}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.100 15.900M14.500 14.500L20 20M8.100 8.100L12 12"/></svg></button></div>
+          <button class="btn outline" id="pFirst">{{first3}}</button>
+          <label class="btn outline" for="file" id="pOther">{{otherFile}}</label>
+        </div>
+      </div>
+
+      <div class="panel" id="cutter" hidden>
+        <div style="display:flex;flex-direction:column;gap:6px"><h2>{{cutParts}}</h2><p>{{cutHelp}}</p></div>
+        <div class="strip" id="cStrip"><div class="wave" id="cAll" aria-hidden="true"></div><div id="cWin" aria-hidden="true"></div><input type="range" id="cPan" aria-label="{{cutPan}}" min="0" step="any"></div>
+        <div id="cZoom"><div class="wave" id="cWave" role="img" aria-label="{{waveLabel}}"></div><div id="cSel"></div><div id="cHead" hidden></div><button class="grip" id="cA" aria-label="{{cutStart}}"></button><button class="grip" id="cB" aria-label="{{cutEnd}}"></button></div>
+        <div class="times"><span id="cT0"></span><span id="cT1"></span></div>
+        <div class="pill" id="cPill">
+          <button class="icon" id="cPlay" data-tip="{{cutPlay}}" aria-label="{{cutPlay}}"><svg class="play" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><svg class="stop" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+          <span id="cLen"></span>
+          <button class="icon danger" id="cDel" data-tip="{{cutDel}}" aria-label="{{cutDel}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+        </div>
+        <div class="mark" id="cMark">{{cutMark}}<button class="icon " id="cAdd" data-tip="{{cutAdd}}" aria-label="{{cutAdd}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+        <div class="keys"><span><i></i>{{voices}}</span><span><i class="q"></i>{{silence}}</span></div>
+        <ul id="cList" aria-label="{{cutList}}"></ul>
+        <div id="cFacts" aria-live="polite"></div>
+        <div class="split" style="align-items:center">
+          <button class="btn ghost" id="cCancel" aria-label="{{cancel}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>{{cancel}}</span></button>
+          <button class="go" id="cSave"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>{{cutSave}}</button>
+        </div>
+      </div>
+
+      <div class="split" style="align-items:center" id="goRow">
         <span class="sub" style="font-size:13px" id="status" role="status" aria-live="polite">{{noFile}}</span>
         <button class="go" id="go" disabled>{{transcribe}}</button>
       </div>
@@ -391,6 +481,7 @@ const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Stri
 const langName = c => { try { const n = new Intl.DisplayNames([LANG], { type: 'language' }).of(c); return n[0].toUpperCase() + n.slice(1); } catch { return c; } };
 const day = t => new Date(t).toDateString() === new Date().toDateString() ? T.today : new Date(t).toLocaleDateString(LANG, { month: 'short', day: 'numeric', year: 'numeric' });
 const hour = t => new Date(t).toLocaleTimeString(LANG, { hour: 'numeric', minute: '2-digit' });
+const span = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return [h && h + ' h', m && m + ' min', (x || !(h || m)) && x + ' s'].filter(Boolean).join(' '); };
 const meta = it => `${langName(it.language)}, ${hour(it.at)}, ${clock(it.duration)}`;
 let view = localStorage.getItem('view') || 'stamps';
 // Paragraphs: a new one starts after a pause of 2 s, or at a sentence end once the paragraph is long enough.
@@ -435,7 +526,7 @@ function renderDoc() {
   $('#doc').hidden = !it;
   if (!it) return;
   $('#docName').textContent = it.name;
-  $('#docMeta').textContent = `${langName(it.language)}, ${day(it.at)}, ${hour(it.at)}` + (it.polish ? ` · ${T.polishing}` : '');
+  $('#docMeta').textContent = `${langName(it.language)}, ${day(it.at)}, ${hour(it.at)}` + (it.gaps ? `. ${T.origTimes}` : '') + (it.polish ? ` · ${T.polishing}` : '');
   for (const b of $('#view').children) b.setAttribute('aria-pressed', b.dataset.v === view);
   if (view === 'summary') {
     const lines = (it.summary || '').replace(/\*\*/g, '').split('\n').map(l => l.trim()).filter(Boolean);
@@ -451,11 +542,15 @@ function renderDoc() {
       p.style.setProperty('--i', i); return p;
     }), note);
   }
-  $('#segs').replaceChildren(...(view === 'paras' ? paras(it) : it.segments).map((s, i) => {
+  const gaps = [...(it.gaps || [])], gapRow = g => el('div', { className: 'gap ' + g.kind }, el('i'),
+    (g.kind === 'cut' ? T.gapCut.replace('{a}', clock(g.start)).replace('{b}', clock(g.end)) : T.gapQuiet).replace('{n}', span(g.end - g.start)));
+  $('#segs').replaceChildren(...(view === 'paras' ? paras(it) : it.segments).flatMap((s, i) => {
     const d = view === 'paras' ? el('p', {}, s) : el('div', {}, el('time', {}, clock(s.start)), el('span', {}, s.text));
     if (i < 16) { d.className = 'in'; d.style.setProperty('--i', i); }   // only the first screenful staggers; a 3-hour transcript must not start 3,000 animations
-    return d;
-  }));
+    const before = [];
+    while (view !== 'paras' && gaps.length && gaps[0].start < s.start) before.push(gapRow(gaps.shift()));
+    return [...before, d];
+  }), ...(view === 'paras' ? [] : gaps.map(gapRow)));
 }
 const render = () => { renderLib(); renderDoc(); };
 $('#q').oninput = renderLib;
@@ -479,19 +574,21 @@ $('#del').onclick = () => {
 const drop = $('#drop');
 let up = null;   // the chosen file's upload: { x: the request, id: set once the server has the file, go: Transcribe was pressed }
 const status = s => { $('#status').textContent = s; $('#dropSub').textContent = busy || up ? s : T.dropSub; };
-const bar = p => { $('#bar').classList.toggle('scan', p == null); $('#bar').style.setProperty('--p', p ?? 0); };   // a fraction while uploading, null = working, length unknown
-const setBusy = b => { busy = b; drop.style.minHeight = b ? drop.offsetHeight + 'px' : ''; document.body.classList.toggle('busy', b); if (!b && !up) { bar(0); $('#dropSub').textContent = T.dropSub; } goBtn(); };
+const bar = p => { for (const b of [$('#bar'), $('#pBar')]) { b.classList.toggle('scan', p == null); b.style.setProperty('--p', p ?? 0); } $('#pBar').setAttribute('aria-valuenow', Math.round((p ?? 0) * 100)); };   // a fraction while uploading, null = working, length unknown
+const setBusy = b => { busy = b; if (b) panel(''); drop.style.minHeight = b ? drop.offsetHeight + 'px' : ''; document.body.classList.toggle('busy', b); if (!b && !up) { bar(0); $('#dropSub').textContent = T.dropSub; } goBtn(); };
 // Transcribe is off, with a spinner, while the file is still uploading or the job is running
 function goBtn() {
-  const sending = !!up && !up.id, g = $('#go');
-  g.disabled = busy || sending || !file;
-  g.classList.toggle('loading', busy || sending);
-  g.textContent = busy ? T.transcribing : sending ? T.uploadingBtn : T.transcribe;
+  const sending = !!up && !up.id, making = phase === 'work', g = $('#go');
+  g.disabled = busy || sending || making || !file;
+  g.classList.toggle('loading', busy || sending || making);
+  g.textContent = busy ? T.transcribing : making ? T.preparing : sending ? T.uploadingBtn : phase === 'over' ? T.cutParts : T.transcribe;
+  $('#cut').hidden = busy || !file;
   $('#cancel').hidden = !file && !busy;
   $('#cancel span').textContent = busy ? T.cancel : T.remove;
 }
 let active = null;   // id of the job being followed; cancelling clears it and the polling stops
 function reset() {
+  stopMaking(); made = scan = null; cuts = []; panel('');
   file = null; $('#file').value = ''; $('#dropTitle').textContent = T.dropTitle; drop.classList.remove('has');
   status(T.noFile); setBusy(false);
 }
@@ -505,11 +602,12 @@ function forget() {   // drop the current upload, on the server too
   if (up) { up.x.abort(); if (up.id) fetch('/api/jobs/' + up.id, { method: 'DELETE' }); }
   up = null; drop.classList.remove('up'); onbeforeunload = null; goBtn();
 }
+const MAX = 100 * 1024 * 1024;
 function pick(f) {
   if (!f || busy) return;
-  forget();
-  if (f.size > 100 * 1024 * 1024) { file = null; status(T.tooBig); }
-  else { file = f; $('#dropTitle').textContent = f.name; upload(); }
+  forget(); stopMaking(); made = scan = null; cuts = []; panel('');
+  file = f; $('#dropTitle').textContent = f.name;
+  if (f.size > MAX) make(); else upload();
   drop.classList.toggle('has', !!file);
   setBusy(false);
 }
@@ -520,19 +618,20 @@ function upload(go = false) {
   onbeforeunload = e => e.preventDefault();   // leaving mid-upload loses the upload, so the browser asks first
   x.open('POST', '/api/transcribe?hold=1');
   const k = localStorage.getItem('apiKey'); if (k) x.setRequestHeader('Authorization', 'Bearer ' + k);
-  x.upload.onprogress = e => { if (up === mine) { bar(e.loaded / e.total); status(T.uploading.replace('{p}', Math.round(e.loaded / e.total * 100))); } };
+  x.upload.onprogress = e => { if (up === mine && phase !== 'work') { bar(e.loaded / e.total); status(T.uploading.replace('{p}', Math.round(e.loaded / e.total * 100))); } };
   x.onerror = () => { if (up === mine) fail(0, {}); };
   x.onload = () => {
     if (up !== mine) return;
     let r = {}; try { r = JSON.parse(x.responseText); } catch {}
     if (x.status !== 202) return fail(x.status, r);
     onbeforeunload = null; mine.id = r.id; bar(1); goBtn();
+    if (phase === 'up') panel('ready');
     mine.go ? start() : status(T.uploaded);
   };
-  x.send(file);
+  x.send(made?.blob ?? file);
 }
 async function start() {
-  const { id } = up, name = file.name;
+  const { id } = up, name = file.name, edit = made && { removed: made.removed, duration: made.duration };
   bar(null); status(T.working);
   let res, r = {};
   try { res = await fetch(`/api/jobs/${id}/start?language=${lang}&polish=1&summary=1`, { method: 'POST' }); r = await res.json(); } catch { return fail(0, {}); }
@@ -540,8 +639,8 @@ async function start() {
   if (!res.ok) return fail(res.status, r);
   if (!busy) return void fetch('/api/jobs/' + id, { method: 'DELETE' });   // cancelled while the start request was in flight
   up = null; drop.classList.remove('up');
-  localStorage.setItem('pending', JSON.stringify({ id, name }));   // from here a reload picks the job back up
-  poll(id, name);
+  localStorage.setItem('pending', JSON.stringify({ id, name, edit }));   // from here a reload picks the job back up
+  poll(id, name, edit);
 }
 $('#file').onchange = e => pick(e.target.files[0]);
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
@@ -562,20 +661,22 @@ requestAnimationFrame(() => requestAnimationFrame(() => $('#langs').classList.ad
 function fail(code, r) {
   active = null; localStorage.removeItem('pending'); onbeforeunload = null;
   if (up) up.x.abort();
+  if (phase === 'up') panel('');
   up = null; drop.classList.remove('up');
   if (code === 401) localStorage.removeItem('apiKey');
   status(code === 429 ? T.rateLimited.replace('{n}', r.error.match(/\d+/)[0]).replace('{m}', Math.ceil(r.retryAfter / 60)) : T.failed.replace('{e}', tr(r.error) || T.offline));
   setBusy(false);
 }
 $('#go').onclick = () => {
+  if (phase === 'over') return openCutter();
   setBusy(true);
   if (!up) upload(true);          // the earlier upload failed: try again
   else if (up.id) start();
   else up.go = true;              // still uploading: start as soon as it lands
 };
-async function poll(id, name) {
+async function poll(id, name, edit) {
   active = id;
-  await follow(id, name);
+  await follow(id, name, edit);
 }
 // The engine reports progress in coarse jumps (5% steps, or one jump per 30 seconds of audio). Between reports the
 // number counts up on its own at the pace the time estimate implies, never more than one jump ahead of the last real
@@ -589,16 +690,16 @@ function tick() {
   bar(shown);
   status(T.progress.replace('{p}', Math.floor(shown * 100)) + ' ' + (left < 60 ? T.etaSoon : T.eta.replace('{m}', Math.round(left / 60))));
 }
-async function follow(id, name) {
+async function follow(id, name, edit) {
   if (active !== id) return;
   let r;
-  try { r = await (await fetch('/api/jobs/' + id)).json(); } catch { return setTimeout(follow, 4000, id, name); }   // a network blip is not the end
+  try { r = await (await fetch('/api/jobs/' + id)).json(); } catch { return setTimeout(follow, 4000, id, name, edit); }   // a network blip is not the end
   if (r.status === 'queued') status(T.queued.replace('{n}', r.position));
-  if (r.status === 'queued') { live = null; bar(null); return setTimeout(follow, 2000, id, name); }
+  if (r.status === 'queued') { live = null; bar(null); return setTimeout(follow, 2000, id, name, edit); }
   if (r.status === 'processing') {
     if (r.eta == null) { bar(null); status(T.working); }   // still converting the audio
     else { live = { real: r.progress || 0, eta: r.eta, at: Date.now() }; ticker ||= setInterval(tick, 200); tick(); }
-    return setTimeout(follow, 1000, id, name);
+    return setTimeout(follow, 1000, id, name, edit);
   }
   if (r.status !== 'done') {
     const saved = JSON.parse(localStorage.getItem('transcripts') || '[]');   // another tab may have collected it already
@@ -607,7 +708,12 @@ async function follow(id, name) {
   }
   const tidying = r.polish === 'queued' || r.polish === 'running';
   if (!tidying) fetch('/api/jobs/' + id, { method: 'DELETE' });   // we have it; the server can forget it now
-  if (r.status === 'done') items.unshift({ id, name, at: Date.now(), language: r.language, duration: r.duration, segments: r.segments, paragraphs: r.paragraphs, summary: r.summary, polish: tidying || undefined });
+  if (r.status === 'done' && edit) {   // the server heard the shortened audio: put every time back where it was in the original
+    try { r.segments = (await tools()).restore(r.segments, edit.removed); } catch { return setTimeout(follow, 4000, id, name, edit); }
+    r.duration = Math.round(edit.duration);
+  }
+  const gaps = edit?.removed.filter(g => g.kind === 'cut' || g.end - g.start >= 60);   // short pauses are not worth a line
+  if (r.status === 'done') items.unshift({ id, name, at: Date.now(), language: r.language, duration: r.duration, gaps, segments: r.segments, paragraphs: r.paragraphs, summary: r.summary, polish: tidying || undefined });
   if (tidying) setTimeout(tidy, 3000, id);
   localStorage.removeItem('pending');
   if (active !== id) return;   // cancelled while the last request was in flight
@@ -633,6 +739,185 @@ async function tidy(id) {
   if (news) { save(); if (current === id) renderDoc(); }
   if (more) setTimeout(tidy, 3000, id);
 }
+
+// ---- big files and cuts: everything here happens in this browser, before the upload (public/shrink.js) ----
+const tools = () => import('/public/shrink.js?v={{shrinkV}}');
+const LIMIT = 3 * 3600 - 1;      // the server's 3 hours, minus a second for rounding
+let phase = '';                  // which panel is open: '' (the drop zone), work, up, ready, over, bad, cut
+let made = null;                 // the file made here, sent instead of the original: { blob, removed, duration, left, peaks, overAt }
+let scan = null;                 // what the last pass learned about the original, for the cut editor
+let cuts = [], making = null;    // parts to leave out, as [start, end] in seconds; the pass that is running
+const stopMaking = () => { making?.abort(); making = null; };
+const size = b => (b / 1048576 < 10 ? (b / 1048576).toFixed(1) : Math.round(b / 1048576)) + ' MB';
+const facts = (box, rows) => $(box).replaceChildren(...rows.filter(Boolean).map(([k, v]) => el('div', { className: 'stat' }, k, el('b', {}, v))));
+const gone = (list, kind) => list.reduce((n, g) => n + (g.kind === kind ? g.end - g.start : 0), 0);
+
+// Paint `n` bars of a waveform for the original's seconds t0..t1. Not read yet = pale and short.
+function paint(box, n, t0, t1, { peaks, removed, marked }) {
+  if (box.children.length !== n) { box.style.setProperty('--n', n); box.replaceChildren(...Array.from({ length: n }, () => el('span'))); }
+  const step = (t1 - t0) / n;
+  let g = 0; const levels = [];
+  for (let i = 0; i < n; i++) {
+    const a = t0 + i * step, b = a + step, mid = (a + b) / 2;
+    let v = 0, m = 0;   // the average, not the loudest moment: every minute of speech has one, and all bars would look alike
+    for (let k = Math.floor(a * 4); k < Math.max(b * 4, Math.floor(a * 4) + 1) && k < peaks.length; k++) { v += peaks[k]; m++; }
+    levels.push(m ? v / m : 0);
+    while (g < removed.length && removed[g].end <= a) g++;
+    let q = 0, c = 0;
+    for (let k = g; k < removed.length && removed[k].start < b; k++) { const o = Math.min(b, removed[k].end) - Math.max(a, removed[k].start); if (removed[k].kind === 'cut') c += o; else q += o; }
+    const s = box.children[i], read = mid * 4 < peaks.length;
+    s.className = c > step / 2 ? 'cut' : q > step / 2 ? 'quiet' : read && (!marked || (mid >= marked[0] && mid < marked[1])) ? 'on' : '';
+  }
+  const top = Math.max(0.01, ...levels);
+  levels.forEach((v, i) => { const s = box.children[i]; s.style.setProperty('--v', s.className === 'quiet' ? 0.08 : Math.max(0.06, (v / top) ** 1.5).toFixed(2)); });
+}
+
+function panel(p) {
+  phase = p; drop.hidden = !!p; $('#prep').hidden = !p || p === 'cut'; $('#cutter').hidden = p !== 'cut'; $('#goRow').hidden = p === 'cut' || p === 'bad';
+  if (p !== 'cut') hush();
+  if (p && p !== 'cut') {
+    const big = file.size > MAX, warn = p === 'over' || p === 'bad', full = size(file.size), m = p === 'work' ? null : made;
+    $('#pTag').hidden = !warn && p !== 'ready'; $('#pTag').classList.toggle('warn', warn);
+    $('#pTag').textContent = p === 'over' ? T.overTag : p === 'bad' ? T.badTag : T.uploadedTag;
+    $('#pTitle').textContent = { work: big ? T.prepTitle : T.readTitle, over: T.overTitle, bad: T.badTitle }[p] || (big ? T.smaller.replace('{a}', full).replace('{b}', size(m.blob.size)) : T.cutsSaved);
+    $('#pText').textContent = (p === 'work' ? (big ? T.prepText : T.readText) : p === 'over' ? T.overText : p === 'bad' ? T.badText : p === 'up' ? T.upText : T.readyText)
+      .replace('{f}', file.name).replace('{a}', full).replace('{s}', m ? span(gone(m.removed, 'quiet')) : '').replace('{x}', m ? span(Math.max(60, Math.ceil((m.left - LIMIT) / 60) * 60)) : '');
+    $('#pWave').hidden = $('#pKeys').hidden = p === 'bad'; $('#pBar').hidden = p !== 'work' && p !== 'up';
+    $('#pPriv').hidden = p !== 'work'; $('#pPrivT').textContent = big && !cuts.length ? T.prepNothing : T.prepPrivate; $('#pWhat').hidden = p !== 'ready'; $('#pCut').hidden = p !== 'ready' && p !== 'up';
+    $('#pFirst').hidden = p !== 'over'; $('#pOther').hidden = p !== 'bad';
+    $('#pCancel').dataset.tip = p === 'work' ? T.cancel : T.remove; $('#pCancel').setAttribute('aria-label', $('#pCancel').dataset.tip);
+    if (m) { paint($('#pWave'), 72, 0, m.duration, m); facts('#pFacts', [[T.recording, clock(m.duration)], [T.quietGone, clock(gone(m.removed, 'quiet'))], cuts.length && [T.youRemoved, clock(gone(m.removed, 'cut'))], [T.leftOver, clock(m.left)], p === 'over' && [T.limit, clock(3 * 3600)]]); }
+    if (p === 'work') paint($('#pWave'), 72, 0, 72, { peaks: [], removed: [] });
+    if (p === 'bad') facts('#pFacts', [[T.badTry1, T.badEasy], [T.badTry2, T.badAny]]);
+  }
+  goBtn();
+}
+
+// One pass over the original: mono, long silences shortened, `cuts` left out. keep: false = only look, for the cut editor.
+async function make(keep = true) {
+  stopMaking();
+  const ctl = making = new AbortController(); let last = 0;
+  panel('work'); bar(0); status(T.preparing);
+  onbeforeunload = e => e.preventDefault();
+  const onProgress = s => {
+    if (ctl.signal.aborted || Date.now() - last < 200) return;
+    last = Date.now(); bar(s.p); paint($('#pWave'), 72, 0, s.total, s);
+    facts('#pFacts', [[T.quietGone, clock(gone(s.removed, 'quiet'))], keep && [T.sizeSoFar, size(s.bytes)]]);
+  };
+  let r;
+  try { r = await (await tools()).shrink(file, { cuts, limit: LIMIT, onProgress, signal: ctl.signal }); }
+  catch (e) { if (!ctl.signal.aborted) console.warn('shrink:', e); r = null; }
+  if (ctl.signal.aborted) return false;
+  making = null; if (!up || up.id) onbeforeunload = null;
+  if (!r || r.left < 0.2 || r.blob.size > MAX) {
+    if (keep) { made = null; panel('bad'); } else { panel(''); status(T.noCut); }
+    return false;
+  }
+  scan ??= { peaks: r.peaks, duration: r.duration, removed: r.removed.filter(g => g.kind === 'quiet') };
+  if (!keep) { if (up?.id) status(T.uploaded); return true; }
+  made = r;
+  if (r.left > LIMIT) { panel('over'); status(T.overTag); } else { panel('up'); upload(); }
+  return true;
+}
+$('#pCancel').onclick = () => {
+  if (phase === 'work' && up) { stopMaking(); panel(''); status(up.id ? T.uploaded : T.uploadingBtn); }   // only reading for the editor: the chosen file stays
+  else { forget(); reset(); }
+};
+$('#pFirst').onclick = () => {   // the file already stops at 3 hours; the rest counts as cut
+  const end = made.overAt;
+  made.removed = [...made.removed.filter(g => g.start < end).map(g => ({ ...g, end: Math.min(g.end, end) })), { start: end, end: made.duration, kind: 'cut' }];
+  cuts = [...cuts.filter(c => c[0] < end).map(c => [c[0], Math.min(c[1], end)]), [end, made.duration]]; made.left = LIMIT;
+  panel('up'); upload();
+};
+
+// ---- the cut editor: a strip with the whole recording, and a zoomed part where the edges are dragged ----
+let ed = null;   // { sel: [start, end] or null, w0, W: the zoomed window, cuts, back: the panel to return to }
+const player = new Audio(), pct = s => (s - ed.w0) / ed.W * 100;
+async function openCutter() {
+  const back = phase;
+  if (!scan && !await make(false)) return;
+  const W = Math.min(scan.duration, 1920);
+  ed = { sel: null, w0: 0, W, cuts: cuts.map(c => [...c]), back: back === 'work' ? '' : back };
+  if (player.src) URL.revokeObjectURL(player.src);
+  player.src = URL.createObjectURL(file); $('#cPlay').disabled = false;
+  $('#cStrip').hidden = W === scan.duration; $('#cPan').max = scan.duration - W;
+  panel('cut'); drawCutter();
+}
+$('#cut').onclick = $('#pCut').onclick = openCutter;
+function drawCutter() {
+  const { sel, w0, W } = ed, D = scan.duration, removed = [...scan.removed, ...ed.cuts.map(([start, end]) => ({ start, end, kind: 'cut' }))].sort((a, b) => a.start - b.start);
+  paint($('#cWave'), 64, w0, w0 + W, { peaks: scan.peaks, removed, marked: sel || [-1, -1] });
+  paint($('#cAll'), 96, 0, D, { peaks: scan.peaks, removed });
+  $('#cPan').value = w0; $('#cPan').setAttribute('aria-valuetext', clock(w0)); $('#cWin').style.left = w0 / D * 100 + '%'; $('#cWin').style.width = W / D * 100 + '%';
+  const l = sel ? Math.max(0, pct(sel[0])) : 0, r = sel ? Math.min(100, pct(sel[1])) : 0, on = !!sel && r > l;
+  $('#cSel').hidden = !on; $('#cSel').style.left = l + '%'; $('#cSel').style.width = r - l + '%';
+  for (const [b, i] of [['#cA', 0], ['#cB', 1]]) { const p = sel ? pct(sel[i]) : -1; $(b).hidden = p < 0 || p > 100; $(b).style.left = p + '%'; if (sel) $(b).setAttribute('aria-label', (i ? T.cutEnd : T.cutStart) + ', ' + clock(sel[i])); }
+  $('#cT0').textContent = clock(on ? sel[0] : w0); $('#cT1').textContent = clock(on ? sel[1] : w0 + W);
+  $('#cT0').style.left = on ? `clamp(0px, calc(${l}% - 50px), calc(100% - 140px))` : 0;
+  $('#cT1').style.left = on ? `clamp(74px, calc(${r}% - 10px), calc(100% - 64px))` : 'auto'; $('#cT1').style.right = on ? 'auto' : 0;
+  $('#cPill').hidden = !sel; $('#cMark').hidden = !!sel; $('#cLen').textContent = sel ? span(sel[1] - sel[0]) : '';
+  $('#cList').replaceChildren(...ed.cuts.map((c, i) => {
+    const name = T.cutBack.replace('{a}', clock(c[0])).replace('{b}', clock(c[1]));
+    const b = el('button', { className: 'icon', onclick: () => { ed.cuts.splice(i, 1); drawCutter(); } });
+    b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3730A3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
+    b.dataset.tip = name; b.setAttribute('aria-label', name);
+    return el('li', {}, el('span', {}, `${clock(c[0])} - ${clock(c[1])} (${span(c[1] - c[0])})`), b);
+  }));
+  const mine = ed.cuts.reduce((n, c) => n + c[1] - c[0], 0);
+  const both = scan.removed.reduce((n, g) => n + ed.cuts.reduce((m, c) => m + Math.max(0, Math.min(c[1], g.end) - Math.max(c[0], g.start)), 0), 0);
+  const left = Math.max(0, D - mine - gone(scan.removed, 'quiet') + both);
+  facts('#cFacts', [[T.youRemoved, clock(mine)], [T.leftOver, clock(left)]]);
+  $('#cSave').disabled = left < 1 || JSON.stringify(ed.cuts) === JSON.stringify(cuts);
+}
+const markPart = (a, b) => { hush(); ed.sel = [Math.max(0, Math.min(a, b)), Math.min(scan.duration, Math.max(a, b))]; drawCutter(); };
+const zoom = $('#cZoom'), when = e => { const r = zoom.getBoundingClientRect(); return ed.w0 + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * ed.W; };
+let anchor = null;   // the edge that stays put while the other one follows the pointer
+zoom.onpointerdown = e => {
+  if (e.button) return;
+  const t = when(e), near = 22 / zoom.offsetWidth * ed.W, d = ed.sel ? ed.sel.map(s => Math.abs(s - t)) : [Infinity, Infinity];
+  anchor = Math.min(...d) <= near ? ed.sel[d[0] < d[1] ? 1 : 0] : t;
+  zoom.setPointerCapture(e.pointerId);
+};
+zoom.onpointermove = e => { if (anchor != null && Math.abs(when(e) - anchor) > ed.W / 300) markPart(anchor, when(e)); };
+zoom.onpointerup = zoom.onpointercancel = () => { anchor = null; };
+// arrow keys on an edge: 1 s in a short recording, 10 s in a long one; with Shift, 1 minute
+for (const [b, i] of [['#cA', 0], ['#cB', 1]]) $(b).onkeydown = e => {
+  const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return;
+  e.preventDefault();
+  const s = [...ed.sel], by = d * (e.shiftKey ? 60 : ed.W < 600 ? 1 : 10);
+  s[i] = i ? Math.max(s[0] + 0.5, s[1] + by) : Math.min(s[1] - 0.5, s[0] + by);
+  s[i] = Math.max(0, Math.min(scan.duration, s[i]));
+  if (s[i] < ed.w0 || s[i] > ed.w0 + ed.W) ed.w0 = Math.max(0, Math.min(scan.duration - ed.W, s[i] - ed.W / 2));
+  markPart(...s);
+};
+$('#cPan').oninput = e => { ed.w0 = Number(e.target.value); drawCutter(); };
+$('#cAdd').onclick = () => { const n = Math.min(300, ed.W / 3), a = ed.w0 + (ed.W - n) / 2; markPart(a, a + n); $('#cA').focus(); };
+$('#cDel').onclick = () => {
+  hush();
+  const out = [];
+  for (const c of [...ed.cuts, ed.sel].sort((a, b) => a[0] - b[0])) { const p = out.at(-1); if (p && c[0] <= p[1]) p[1] = Math.max(p[1], c[1]); else out.push([...c]); }
+  ed.cuts = out; ed.sel = null; drawCutter(); $('#cAdd').focus();
+};
+function hush() { player.pause(); $('#cPill').classList.remove('playing'); $('#cHead').hidden = true; }
+$('#cPlay').onclick = async () => {
+  if (!player.paused) return hush();
+  const [a, b] = ed.sel;
+  try { player.currentTime = a; await player.play(); } catch { $('#cPlay').disabled = true; return hush(); }   // a format this browser reads but cannot play
+  $('#cPill').classList.add('playing');
+  (function step() {
+    if (player.paused || player.ended || player.currentTime >= b) return hush();
+    const p = pct(player.currentTime); $('#cHead').hidden = p < 0 || p > 100; $('#cHead').style.left = p + '%';
+    requestAnimationFrame(step);
+  })();
+};
+const closeCutter = () => { const b = ed.back; ed = null; panel(b === 'up' || b === 'ready' ? (!up ? '' : up.id ? 'ready' : 'up') : b); };   // the upload may have ended meanwhile
+$('#cCancel').onclick = closeCutter;
+$('#cSave').onclick = () => {
+  cuts = ed.cuts; ed = null; hush();
+  forget();   // a version with those parts may be on the server already: delete it before sending the new one
+  made = null;
+  if (cuts.length || file.size > MAX) make(); else { panel(''); upload(); }
+};
 
 // ---- modal ----
 const modal = $('#modal');
@@ -671,7 +956,7 @@ pulse(); setInterval(pulse, 15000); document.addEventListener('visibilitychange'
 render();
 for (const it of items) if (it.polish) tidy(it.id);   // reloaded while paragraphs were being tidied
 const pending = JSON.parse(localStorage.getItem('pending') || 'null');   // reloaded mid-job: carry on where it was
-if (pending) { setBusy(true); $('#dropTitle').textContent = pending.name; drop.classList.add('has'); status(T.working); poll(pending.id, pending.name); }
+if (pending) { setBusy(true); $('#dropTitle').textContent = pending.name; drop.classList.add('has'); status(T.working); poll(pending.id, pending.name, pending.edit); }
 </script>
 </body>
 </html>

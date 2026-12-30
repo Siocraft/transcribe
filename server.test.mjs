@@ -74,6 +74,27 @@ assert.deepEqual([count('jobs', 1, '198.51.100.2', d1).users, count('jobs', 0, u
 assert.equal(count('jobs', 1, '203.0.113.7', d2).users, 1);
 assert.ok(!fs.readFileSync(process.env.STATS_FILE, 'utf8').includes('203.0.113'));
 
+// shrinking: pauses over 2 s keep half a second, shorter ones stay whole, cuts go, and every time maps back to the original
+{
+  const { trimmer, original, restore, seconds, RATE } = await import('./public/shrink.js');
+  const audio = (...parts) => Float32Array.from(parts.flatMap(([secs, loud]) => Array.from({ length: secs * RATE }, (_, i) => (loud ? 0.3 * Math.sin(i / 5) : 0.0005 * Math.sin(i)))));
+  const run = (samples, cuts) => { let kept = 0; const t = trimmer(f => { kept += f.length; }, cuts); for (let i = 0; i < samples.length; i += 1000) t.push(samples.subarray(i, i + 1000)); t.end(); return { ...t, removed: t.removed, kept: kept / RATE }; };
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.03, `${a} is not ${b}`);
+  const a = run(audio([3, 1], [1.5, 0], [3, 1], [10, 0], [3, 1]));       // speech 0-3, 4.5-7.5, 17.5-20.5
+  assert.equal(a.removed.length, 1);                                      // the 1.5 s pause is untouched
+  near(a.removed[0].start, 7.76); near(a.removed[0].end, 17.26); near(a.kept, 20.5 - 9.5); assert.equal(a.peaks.length, 82);
+  near(original(5, a.removed), 5); near(original(8.2, a.removed), 17.7);
+  near(original(7.76, a.removed), 17.26); near(original(7.76, a.removed, true), 7.76);   // on the join: after it, or before it
+  const [s1, s2] = restore([{ start: 4.5, end: 7.8, text: 'a' }, { start: 7.6, end: 10.9, text: 'b' }], a.removed);
+  near(s1.end, 7.76); near(s2.start, 17.26); near(s2.end, 20.4);         // neither line reaches into the silence
+  const b = run(audio([10, 1]), [[2, 5]]);
+  assert.deepEqual(b.removed.map(g => g.kind), ['cut']); near(seconds(b.removed), 3); near(b.kept, 7); near(original(3, b.removed), 6);
+  const c = run(audio([3, 1], [10, 0], [3, 1]), [[6, 8]]);                // a cut inside a silence: both, in order, never counted twice
+  assert.deepEqual(c.removed.map(g => g.kind), ['quiet', 'cut', 'quiet']); assert.ok(c.removed.every((g, i, all) => !i || g.start >= all[i - 1].end - 1e-6));
+  near(c.kept + seconds(c.removed), 16);
+  assert.equal(run(audio([1, 0], [0, 0])).removed.length, 0);
+}
+
 // presence: two callers count as two, the same one twice as one, and a caller who stops asking is forgotten
 assert.deepEqual([presence('a', 0), presence('b', 1000), presence('a', 2000), presence('b', 43000), presence(undefined, 90000)], [1, 2, 2, 1, 0]);
 
