@@ -5,9 +5,11 @@
 //   - transcripts: in memory only, dropped RESULT_TTL after the job ends (see the sweep at the bottom)
 //   - readable paragraphs (optional, ?polish=1): made by a second local model through Ollama on 127.0.0.1, same lifetime as the transcript
 //   - speakers (optional, ?speakers=1): numbers on the lines, same lifetime as the transcript. No voice print is kept or compared between files
+//   - live meetings: audio in memory only, never a file, dropped as soon as it is captioned; captions and answers go when the meeting ends
 //   - data/stats.json: totals per day (users, jobs, audio minutes). Counts only; see count() for how users are counted without IPs
 //   - data/donors.json: sha256(donor email) -> API key. No plain emails, no IPs, no request logs.
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,6 +24,7 @@ const PORT = Number(env.PORT ?? 3015);
 const ORIGIN = env.ORIGIN || 'https://transcribe.santisiordia.com';
 const REPO = env.REPO_URL || 'https://github.com/SantiagoSiordia/transcribe';
 const COFFEE = env.COFFEE_URL || 'https://buymeacoffee.com/santisiordia';
+const WHISPER_SERVER = env.WHISPER_SERVER_BIN || '/opt/homebrew/bin/whisper-server';   // the same engine and model, kept loaded: used by live meetings only
 const FFMPEG = env.FFMPEG_BIN || '/opt/homebrew/bin/ffmpeg';
 const WHISPER = env.WHISPER_BIN || '/opt/homebrew/bin/whisper-cli';
 // Engine: whisper.cpp. mlx-whisper (ENGINE=mlx) is 1.4 to 1.9x faster on this Mac, but in tests it dropped or repeated
@@ -45,7 +48,8 @@ const HAS_SPEAKERS = [DIARIZER, ...VOICE_MODELS].every(f => fs.existsSync(f));
 const TMP = env.TMP_DIR || path.join(os.tmpdir(), 'transcribe-uploads');
 
 const MAX_BYTES = 100 * 1024 * 1024;   // Cloudflare's free-plan upload ceiling
-const MAX_SECONDS = 3 * 3600;
+const MAX_HOURS = { free: 3, donor: 8 };   // 8 h at 24 kbps still fits under MAX_BYTES
+const MEETING_MAX = 3 * 3600;          // seconds; a live meeting ends here
 const MAX_QUEUE = 20;                  // waiting + uploading; bounds temp disk to ~2 GB
 const RESULT_TTL = 3600e3;
 const HOLD_TTL = 600e3;                // an upload nobody started is deleted after 10 minutes
@@ -233,14 +237,15 @@ async function diarize(wav, job) {
 }
 async function transcribe(job) {
   let voices;
+  const maxHours = MAX_HOURS[job.donor ? 'donor' : 'free'];
   const wav = job.file + '.wav', out = job.file + '-out';   // no dot: mlx-whisper cuts the output name at the last one
   try {
     if (!jobs.has(job.id)) throw new Error('cancelled');
     await run(FFMPEG, ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', FORMATS,
-      '-i', job.file, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-t', String(MAX_SECONDS + 1), '-f', 'wav', '-y', wav], 10 * 60e3, null, job)
+      '-i', job.file, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-t', String(maxHours * 3600 + 1), '-f', 'wav', '-y', wav], 10 * 60e3, null, job)
       .catch(e => { console.error('ffmpeg:', e.message); throw new Error('could not read this file as audio'); });
     const seconds = (fs.statSync(wav).size - 44) / 32000;   // 16 kHz, mono, 16-bit
-    if (seconds > MAX_SECONDS) throw new Error('audio is longer than 3 hours');
+    if (seconds > maxHours * 3600) throw new Error(job.donor ? 'audio is longer than 8 hours' : 'audio is longer than 3 hours');
     if (seconds < 0.2) throw new Error('the file has no audio');
     if (!jobs.has(job.id)) throw new Error('cancelled');   // cancelled during conversion
     Object.assign(job, { seconds, started: Date.now(), progress: 0 });
@@ -336,7 +341,9 @@ let polishing = Promise.resolve();   // one cleanup at a time, alongside the tra
 // num_ctx 4096 on purpose: on this Mac the model writes about 1.6x faster than at 8192, and no call here needs more.
 // maxTokens matters: left alone, the model sometimes keeps writing (it was seen producing 1,800 tokens for a passage
 // that needs 350), which held up every paragraph and the summary behind it. A cut-off answer simply fails the word check.
+let urgent = null;   // a live answer being written: people are waiting for it, so paragraphs and summaries hold their next request
 async function ask(system, user, maxTokens, model = POLISH_MODEL) {
+  while (urgent) await urgent;
   const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: AbortSignal.timeout(180e3), body: JSON.stringify({
     model, stream: false, keep_alive: '2m', options: { temperature: 0, num_ctx: 4096, num_predict: maxTokens },
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
@@ -463,6 +470,281 @@ async function pump() {
   pump();
 }
 
+// ---- live meetings: captions while people talk, and answers to the questions they ask ------------
+// The page sends 16 kHz mono PCM a few times a second, one stream per source: "you" (microphone) and "others" (the call's
+// tab). Each stream is cut into utterances at pauses. The one being spoken is captioned again and again as it grows (grey
+// on the page until two passes agree), and once more in full when it ends. Everything is in memory, audio included.
+// ponytail: one meeting at a time on one engine. A second one needs a second whisper-server and a share of the GPU.
+const HZ = 16000, FRAME = 320;        // 20 ms, the step in which loudness is judged
+const PAUSE = 30, LONG = 12 * 50;     // in frames: 0.6 s of quiet ends an utterance; one longer than 12 s is cut at its quietest point
+const MEETING_TTL = 60e3;             // no page connected and no audio for this long: the meeting is over
+let meeting = null;
+
+// Cuts one stream into utterances. push() takes Int16 samples and returns the utterances that ended.
+export function cutter() {
+  let rest = new Int16Array(0), frames = [], loud = [], quiet = 0, floor = 0.002, pos = 0;   // pos: samples up to the end of `frames`
+  const join = fs => { const out = new Int16Array(fs.length * FRAME); fs.forEach((f, i) => out.set(f, i * FRAME)); return out; };
+  const start = () => (pos - frames.length * FRAME) / HZ;
+  const take = n => {   // the first n frames leave as an utterance
+    const u = { start: start(), pcm: join(frames.slice(0, n)) };
+    frames = frames.slice(n); loud = loud.slice(n);
+    return u;
+  };
+  const talking = () => loud.filter(Boolean).length >= 5;   // under 0.1 s of sound is a click, not a word
+  return {
+    get end() { return pos + rest.length; },
+    skip(to) { const out = this.flush(); pos = to; return out; },   // audio that never arrived
+    open() { return talking() ? { start: start(), pcm: join(frames) } : null; },
+    flush() { const out = talking() ? [take(frames.length)] : []; frames = []; loud = []; rest = new Int16Array(0); quiet = 0; return out; },
+    push(pcm) {
+      const all = new Int16Array(rest.length + pcm.length), out = [];
+      all.set(rest); all.set(pcm, rest.length);
+      let i = 0;
+      for (; i + FRAME <= all.length; i += FRAME) {
+        const f = all.slice(i, i + FRAME);
+        let sum = 0; for (const x of f) sum += x * x;
+        const rms = Math.sqrt(sum / FRAME) / 32768;
+        floor = rms < floor ? Math.max(rms, 0.0005) : floor * 1.002;   // follows the room down at once and up slowly (about 10% a second)
+        const v = rms > Math.max(0.004, floor * 3) ? rms : 0;
+        frames.push(f); loud.push(v); pos += FRAME; quiet = v ? 0 : quiet + 1;
+        if (!talking()) { if (quiet > 15) { frames = frames.slice(-15); loud = loud.slice(-15); } }   // waiting: keep 0.3 s, so a first soft consonant is not lost
+        else if (quiet >= PAUSE) { out.push(take(frames.length)); quiet = 0; }
+        else if (frames.length >= LONG) {
+          let at = LONG - 200; for (let k = at; k < frames.length; k++) if (loud[k] < loud[at]) at = k;
+          out.push(take(at + 1));
+        }
+      }
+      rest = all.slice(i);
+      return out;
+    },
+  };
+}
+export function wav(pcm) {
+  const h = Buffer.alloc(44), n = pcm.length * 2;
+  h.write('RIFF', 0); h.writeUInt32LE(36 + n, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(HZ, 24); h.writeUInt32LE(HZ * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(n, 40);
+  return Buffer.concat([h, Buffer.from(pcm.buffer, pcm.byteOffset, n)]);
+}
+const wordsOf = t => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+// How much of the new text the previous pass already said: that part will not change any more, so it is shown as settled.
+export function settled(prev, next) {
+  const a = prev.split(' '), b = next.split(' '); let n = 0;
+  while (n < a.length && n < b.length && wordsOf(a[n]).join() === wordsOf(b[n]).join()) n++;
+  return b.slice(0, n).join(' ').length;
+}
+// The microphone also hears the call when no headphones are used. Same words at the same time = the same speech.
+export const echoes = (you, others) => {
+  if (you.start > others.end + 1.5 || others.start > you.end + 1.5) return false;
+  const w = wordsOf(you.text), o = new Set(wordsOf(others.text));
+  return w.length > 0 && w.filter(x => o.has(x)).length / w.length >= 0.7;
+};
+export const questions = text => (text.match(/[^.?!…]+(?:[.,]\d[^.?!…]*)*\?/g) || []).map(q => q.trim()).filter(q => wordsOf(q).length >= 3);
+
+export const answerPrompt = notes => `You sit in on a live meeting and help the listener by answering factual questions the moment they are asked. You get ${notes ? "the listener's notes, " : ''}the captions so far (each line starts with its time) and the question somebody just asked.
+
+Reply in two or three lines.
+Line 1 is exactly one of:
+${notes ? 'NOTES - the answer is written in the notes.\n' : ''}MEETING 00:00 - the answer was already said in the captions, before the question; put the time of that line.
+GENERAL - a stable, well-known fact (geography, history, science, definitions, how a common technology works) or simple arithmetic.
+SKIP - everything else: small talk, rhetorical questions, opinions, feelings, plans or decisions nobody has stated, whether people can hear or see something, and any price, limit, version or recent fact about a company or product that is not in the ${notes ? 'notes or ' : ''}captions.
+Line 2: the answer, as short as possible, under 12 words.
+Line 3, only if it helps: one sentence of explanation.
+Look in ${notes ? 'the notes first, then ' : ''}the captions, then general knowledge. Never invent. Write lines 2 and 3 in the language of the question.`;
+// "The captions do not say" is not an answer.
+const NO_IDEA = /\b(not|isn't|wasn't|aren't|don't|doesn't|didn't|cannot|can't|never)\b.{0,30}\b(provided|mentioned|stated|specified|say|said|known?|sure|available|discussed|find|determine)\b|\bno (se|está|hay|lo|tengo|puedo)\b.{0,30}(menciona|indica|especifica|dijo|dice|sabe|sé|información|proporciona|determinar)|\bunknown\b/i;
+// The model's reply. null: nothing to show (yet, or at all). A time it cites must be a line from before the question.
+export function parseAnswer(raw, times, notes = true) {
+  const [tag = '', ...rest] = raw.split('\n').map(l => l.trim()).filter(Boolean), m = /^(NOTES|MEETING|GENERAL)\b\W*(\d+:\d\d(?::\d\d)?)?\W*(.*)$/.exec(tag);
+  if (m?.[3] && raw.trimStart().includes('\n')) rest.unshift(m[3]);   // it wrote the answer on the first line
+  const [text, ...more] = rest;
+  if (!m || !text || NO_IDEA.test(text) || (m[1] === 'NOTES' && !notes)) return null;   // notes that do not exist: made up
+  const said = m[1] === 'MEETING';
+  if (said && !times.includes(m[2])) return null;   // it points at a line that does not exist, or at the question itself: made up
+  return { from: said ? 'meeting' : m[1] === 'NOTES' ? 'notes' : 'general', ...(said && { at: m[2] }), text, more: said ? '' : more.join(' ') };   // "this was said earlier" adds nothing next to the time
+}
+const stamp = s => { s = Math.floor(s); const h = Math.floor(s / 3600), two = n => String(n).padStart(2, '0'); return (h ? h + ':' : '') + two(Math.floor(s / 60) % 60) + ':' + two(s % 60); };
+// What fits in the model's window: the latest lines, and older ones that share the question's words.
+export function relevant(lines, question, max = 6000) {
+  const q = new Set(wordsOf(question).filter(w => w.length > 3)), score = l => wordsOf(l.text).filter(w => q.has(w)).length;
+  const picked = new Set(); let size = 0;
+  const add = l => { if (!picked.has(l) && size + l.text.length + 10 <= max) { picked.add(l); size += l.text.length + 10; } };
+  lines.slice(-12).reverse().forEach(add);
+  lines.map(l => [score(l), l]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).forEach(x => add(x[1]));
+  [...lines].reverse().forEach(add);
+  return lines.filter(l => picked.has(l));
+}
+
+const freePort = () => new Promise((resolve, reject) => { const s = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function engine(m) {   // starts whisper-server, or starts it again if it died
+  if (m.proc && m.proc.exitCode === null && !m.proc.signalCode) return;
+  m.port = await freePort();
+  if (m.over) return;
+  m.proc = spawn(WHISPER_SERVER, ['-m', MODEL, '--host', '127.0.0.1', '--port', String(m.port), '-t', '4', '-sns'], { stdio: 'ignore', env: CHILD_ENV });   // its output holds the captions: never logged
+  m.proc.on('error', e => { console.error('whisper-server:', e.message); m.proc = null; });
+}
+async function hear(m, pcm, last) {
+  for (let tries = 0; ; tries++) {
+    try {
+      await engine(m);
+      const f = new FormData();
+      f.append('file', new Blob([wav(pcm)]), 'a.wav');
+      for (const [k, v] of Object.entries({ temperature: '0', response_format: 'verbose_json', language: m.lang,
+        no_language_probabilities: 'true',   // otherwise verbose_json lists every language's odds, a second pass over the audio
+        // Whisper always looks at 30 s, mostly silence here. A window that fits the utterance is about 2x faster; the final pass gets more room.
+        audio_ctx: String(Math.min(1500, Math.max(last ? 768 : 384, Math.ceil(pcm.length / HZ * 50) + 128))) })) f.append(k, v);
+      const r = await fetch(`http://127.0.0.1:${m.port}/inference`, { method: 'POST', body: f, signal: AbortSignal.timeout(20e3) });
+      if (!r.ok) throw new Error('whisper-server answered ' + r.status);
+      const j = await r.json();
+      const text = (j.segments || []).filter(s => !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.5)).map(s => s.text.trim()).join(' ')
+        .replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪/g, '').replace(/\s+/g, ' ').trim();   // [Music], (coughs)
+      return { text, language: j.detected_language || j.language };
+    } catch (e) {
+      if (m.dead || tries >= 40) throw e;
+      await sleep(250);   // it needs a couple of seconds to load the model
+    }
+  }
+}
+const LANG_CODE = { english: 'en', spanish: 'es' };
+const tell = (m, type, data) => { for (const r of m.pages) r.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); };
+function keep(m, line) {   // a finished line: store it, drop echoes, look for questions
+  const old = m.lines.findIndex(l => l.id === line.id);
+  if (!line.text) { if (old >= 0) m.lines.splice(old, 1); return tell(m, 'line', { id: line.id, gone: true }); }
+  if (old >= 0) m.lines[old] = line; else m.lines.push(line);
+  m.lines.sort((a, b) => a.start - b.start);
+  for (const o of m.lines.filter(l => l.done && l.src !== line.src)) {
+    const [you, others] = line.src === 'you' ? [line, o] : [o, line];
+    if (!echoes(you, others)) continue;
+    m.lines = m.lines.filter(l => l !== you); tell(m, 'line', { id: you.id, gone: true });
+    if (you === line) return;
+  }
+  tell(m, 'line', line);
+  if (!m.answers) return;
+  const prev = m.lines.filter(l => l.done && l.src === line.src && l.start < line.start).at(-1);
+  const text = prev && line.start - prev.end < 4 && !/[.?!…]$/.test(prev.text) ? prev.text + ' ' + line.text : line.text;   // a question said in two breaths
+  for (const q of questions(text)) {
+    const same = wordsOf(q).join(' ');
+    if (m.asked.has(same)) continue;
+    m.asked.add(same);
+    m.answering = m.answering.then(() => answer(m, q, line)).catch(e => console.error('answer:', e.message));
+  }
+}
+async function answer(m, q, line) {
+  if (m.over) return;
+  const a = { id: 'a' + ++m.n, line: line.id, q, start: line.start, text: '' };
+  const lines = relevant(m.lines.filter(l => l.done && l.start <= line.start), q), times = lines.filter(l => l.id !== line.id).map(l => stamp(l.start));
+  const user = (m.notes ? `Notes:\n${m.notes}\n\n` : '') + `Captions:\n${lines.map(l => `${stamp(l.start)} ${l.src === 'you' ? 'Listener' : 'Other'}: ${l.text}`).join('\n')}\n\nQuestion just asked: ${q}\n(Answer in the language of this question. If it is about a company's or product's price, limit, plan or version and the ${m.notes ? 'notes or ' : ''}captions do not say it: SKIP.)`;
+  let raw = '', got = null, free, shown = false;
+  urgent = new Promise(r => { free = r; });
+  try {
+    // num_ctx as everywhere else: a different one would make Ollama load the model again.
+    const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: AbortSignal.any([m.stop.signal, AbortSignal.timeout(45e3)]), body: JSON.stringify({ model: POLISH_MODEL, stream: true, keep_alive: '5m',
+      options: { temperature: 0, num_ctx: 4096, num_predict: 160 }, messages: [{ role: 'system', content: answerPrompt(m.notes) }, { role: 'user', content: user }] }) });
+    if (!r.ok) throw new Error('ollama answered ' + r.status);
+    let buf = ''; const dec = new TextDecoder();
+    for await (const c of r.body) {
+      buf += dec.decode(c, { stream: true });
+      const parts = buf.split('\n'); buf = parts.pop();
+      for (const p of parts) if (p.trim()) raw += JSON.parse(p).message?.content || '';
+      if (/^\s*SKIP/.test(raw)) break;
+      // Finished lines only: the answer appears whole, then its explanation. Before that, a first line that promises an answer.
+      const whole = raw.slice(0, raw.lastIndexOf('\n') + 1), now = parseAnswer(whole, times, !!m.notes);
+      if (!shown && whole.trim() && parseAnswer(whole + '\n...', times, !!m.notes)) { shown = true; tell(m, 'answer', a); }
+      if (now && JSON.stringify(now) !== JSON.stringify(got)) tell(m, 'answer', { ...a, ...(got = now) });
+    }
+    if (buf.trim()) raw += JSON.parse(buf).message?.content || '';
+    got = parseAnswer(raw, times, !!m.notes);   // the last line, which may end without a line break
+  } catch (e) { if (!m.over) console.error('answer:', e.message); }
+  finally { urgent = null; free(); }
+  if (!got) return tell(m, 'answer', { id: a.id, gone: true });
+  Object.assign(a, got, { done: true });
+  m.said.push(a); tell(m, 'answer', a);
+}
+// On Auto the language is detected once, from the first few words, and kept: detecting doubles the time of every pass.
+function spoken(m, h, words) { if (m.auto && wordsOf(h.text).length >= words && LANG_CODE[h.language]) { m.lang = LANG_CODE[h.language]; m.auto = false; } }
+// The caption loop: finished utterances first, in order; otherwise the open one with the most unheard audio.
+async function captions(m) {
+  while (!m.dead) {
+    const u = m.ended.shift();
+    try {
+      if (u) {
+        const h = await hear(m, u.pcm, true);
+        spoken(m, h, 4);
+        m.language ||= LANG_CODE[h.language] || (/^\w\w$/.test(h.language || '') ? h.language : '');
+        keep(m, { id: u.id, src: u.src, start: u.start, end: u.start + u.pcm.length / HZ, text: h.text, done: true });
+        continue;
+      }
+      const next = Object.entries(m.src).map(([src, s]) => ({ src, s, o: s.cut.open() })).filter(x => x.o && x.o.pcm.length - x.s.heard >= HZ * 0.3)
+        .sort((a, b) => (b.o.pcm.length - b.s.heard) - (a.o.pcm.length - a.s.heard))[0];
+      if (!next) { if (m.over) return; await new Promise(r => { m.wake = r; }); continue; }
+      const { src, s, o } = next, id = s.id;
+      s.heard = o.pcm.length;
+      const h = await hear(m, o.pcm, false);
+      if (o.pcm.length > 3 * HZ) spoken(m, h, 6);
+      if (s.id === id && h.text) { tell(m, 'line', { id, src, start: o.start, end: o.start + o.pcm.length / HZ, text: h.text, sure: settled(s.text, h.text) }); s.text = h.text; }   // still being spoken
+    } catch (e) {
+      console.error('captions:', e.message);
+      tell(m, 'trouble', {});
+      if (u && !m.dead) m.ended.unshift(u);   // keep the words: try this one again
+      if (m.over || ++m.failed > 5) return;
+      await sleep(1000);
+    }
+  }
+}
+function feed(m, src, at, pcm) {
+  const s = m.src[src] ??= { cut: cutter(), id: src + '0', n: 0, heard: 0, text: '' };
+  const took = us => { for (const u of us) { m.ended.push({ ...u, src, id: s.id }); s.id = src + ++s.n; s.heard = 0; s.text = ''; } };
+  if (at > s.cut.end) took(s.cut.skip(at));
+  took(s.cut.push(pcm.subarray(Math.min(pcm.length, s.cut.end - at))));   // a request sent twice: only what is new
+  m.seen = Date.now(); m.wake?.();
+}
+async function endMeeting(m) {
+  if (m.over) return m.over;
+  let done; m.over = new Promise(r => { done = r; });
+  clearInterval(m.timer);
+  for (const [src, s] of Object.entries(m.src)) for (const u of s.cut.flush()) m.ended.push({ ...u, src, id: s.id });
+  m.wake?.();
+  await Promise.race([m.loop, sleep(30e3)]);
+  await Promise.race([m.answering, sleep(5e3)]);
+  m.dead = true; m.stop.abort(); m.proc?.kill();
+  for (const r of m.pages) r.end();
+  m.pages.clear();
+  if (meeting === m) meeting = null;
+  const lines = m.lines, seconds = Math.round(Math.max(0, ...lines.map(l => l.end)));
+  count('done'); count('minutes', seconds / 60);
+  console.log(`meeting done ${seconds}s`);
+  // The summary goes through the same queue as a file's, and the page collects it the same way.
+  if (lines.length && POLISH_MODEL) {
+    const job = { id: m.id, status: 'done', donor: true, owner: m.owner, finished: Date.now(), polish: { status: 'queued', progress: 0, paras: false, summary: true },
+      result: { language: m.language || 'en', duration: seconds, segments: lines.map(({ start, end, text }) => ({ start, end, text })), text: lines.map(l => l.text).join('\n') } };
+    jobs.set(job.id, job); need();
+    polishing = polishing.then(() => polish(job));
+  }
+  if (m.answers) release();
+  done({ language: m.language || 'en', duration: seconds, lines, answers: m.said, summary: lines.length > 0 && !!POLISH_MODEL });
+  return m.over;
+}
+function startMeeting(owner, { language, mixed, answers, notes }) {
+  const m = meeting = { id: crypto.randomUUID(), owner, lang: language, auto: language === 'auto' && !mixed, language: language === 'auto' ? '' : language, answers: !!answers && !!POLISH_MODEL, notes,
+    src: {}, ended: [], lines: [], said: [], asked: new Set(), pages: new Set(), n: 0, failed: 0, answering: Promise.resolve(), stop: new AbortController(), born: Date.now(), seen: Date.now() };
+  if (m.answers) {   // load the model and have it read its instructions now, so the first question does not wait for that
+    need();
+    fetch(OLLAMA + '/api/chat', { method: 'POST', signal: m.stop.signal, body: JSON.stringify({ model: POLISH_MODEL, stream: false, keep_alive: '5m', options: { temperature: 0, num_ctx: 4096, num_predict: 1 },
+      messages: [{ role: 'system', content: answerPrompt(notes) }, { role: 'user', content: 'Captions:' }] }) }).then(r => r.arrayBuffer()).catch(() => {});
+  }
+  m.loop = engine(m).then(() => captions(m)).catch(e => console.error('captions:', e.message));
+  m.timer = setInterval(() => {
+    const now = Date.now();
+    if ((!m.pages.size && now - m.seen > MEETING_TTL) || now - m.born > MEETING_MAX * 1000) return void endMeeting(m);
+    for (const r of m.pages) r.write(': still here\n\n');   // or Cloudflare closes a stream that is silent for 100 s
+    if (m.answers) setModel('5m');   // keep the model loaded between questions
+  }, 25e3);
+  m.timer.unref();
+  count('jobs', 1, owner); count('donorJobs');
+  return m;
+}
+process.on('exit', () => meeting?.proc?.kill());
+
 // ---- pages: index.html filled from pages.json, once, at start ---------------
 const fill = (tpl, vars) => tpl.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -477,6 +759,7 @@ export function buildPages() {
   const tpl = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
   const { strings, pages } = JSON.parse(fs.readFileSync(path.join(DIR, 'pages.json'), 'utf8'));
   const shrinkV = crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, 'public/shrink.js'))).digest('hex').slice(0, 8);   // /public is cached for a day; a changed file gets a new address
+  const liveV = crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, 'public/live.js'))).digest('hex').slice(0, 8);
   const out = new Map();
   for (const p of pages) {
     const url = ORIGIN + (p.path === '/' ? '/' : p.path), alt = pages.find(x => x.path === p.alt);
@@ -490,7 +773,7 @@ export function buildPages() {
     if (p.faq) ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage',
       mainEntity: p.faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })) });
     const nav = pages.filter(x => x.lang === p.lang && x.path !== p.path).map(x => `<a href="${x.path}">${x.nav}</a>`).join('');
-    out.set(p.path, fill(tpl, { ...strings[p.lang], shrinkV, lang: p.lang, title: esc(p.title), description: esc(p.description), h1: p.h1, sub: p.sub,
+    out.set(p.path, fill(tpl, { ...strings[p.lang], shrinkV, liveV, lang: p.lang, title: esc(p.title), description: esc(p.description), h1: p.h1, sub: p.sub,
       canonical: url, hreflang, content, nav, jsonld: json(ld), T: json(strings[p.lang]), origin: ORIGIN, repo: REPO, coffee: COFFEE,
       home: p.lang === 'en' ? '/' : '/es', enPath: p.lang === 'en' ? p.path : alt?.path || '/', esPath: p.lang === 'es' ? p.path : alt?.path || '/es',
       enCur: p.lang === 'en' ? 'aria-current="page"' : '', esCur: p.lang === 'es' ? 'aria-current="page"' : '' }));
@@ -671,6 +954,40 @@ export function createServer() {
         return send(res, 200, { ok: true });
       }
 
+      // Live meetings, for supporters. The key opens a meeting; after that its random id is what gives access to it.
+      if (p === '/api/meetings' && req.method === 'POST') {
+        const key = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1];
+        if (!key || !isDonorKey(key)) return send(res, 401, { error: 'live meetings need a supporter key' });
+        const b = JSON.parse(await readBody(req) || '{}'), language = b.language || 'auto';
+        if (!LANGS.includes(language)) return send(res, 400, { error: `language must be one of ${LANGS.join(', ')}` });
+        if (meeting && meeting.owner === key && !meeting.pages.size) await endMeeting(meeting);   // their own, left behind by a closed tab
+        if (meeting) return send(res, 409, { error: 'another meeting is being captioned right now' });
+        const m = startMeeting(key, { language, mixed: !!b.mixed, answers: b.answers !== false, notes: String(b.notes || '').trim().slice(0, 4000) });
+        return send(res, 201, { id: m.id, answers: m.answers });
+      }
+      const meet = /^\/api\/meetings\/([\w-]+)\/(audio|events|end)$/.exec(p);
+      if (meet) {
+        const m = meeting?.id === meet[1] ? meeting : null;
+        if (!m) return send(res, 404, { error: 'this meeting is over' });
+        if (meet[2] === 'events' && req.method === 'GET') {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
+          m.pages.add(res); res.on('close', () => { m.pages.delete(res); m.seen = Date.now(); });
+          res.write(': hello\n\n');
+          for (const l of m.lines) res.write(`event: line\ndata: ${JSON.stringify(l)}\n\n`);   // a page that lost its connection gets everything again
+          for (const a of m.said) res.write(`event: answer\ndata: ${JSON.stringify(a)}\n\n`);
+          return;
+        }
+        if (meet[2] === 'audio' && req.method === 'POST') {
+          const src = url.searchParams.get('src'), at = Number(url.searchParams.get('at'));
+          if (!['you', 'others'].includes(src) || !Number.isInteger(at) || at < 0 || at > MEETING_MAX * HZ) return send(res, 400, { error: 'bad audio' });
+          const b = await readBody(req, 1 << 20);
+          if (m.over) return send(res, 404, { error: 'this meeting is over' });
+          feed(m, src, at, new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~1))));
+          return send(res, 200, { ok: true });
+        }
+        if (meet[2] === 'end' && req.method === 'POST') return send(res, 200, await endMeeting(m));
+      }
+
       if (req.method === 'POST' && p === '/api/claim') {
         const lim = limits.claim(ip(req));
         if (!lim.ok) return send(res, 429, { error: 'too many attempts, try again later', retryAfter: lim.retryAfter });
@@ -689,7 +1006,7 @@ export function createServer() {
         return send(res, 200, { ok: true });
       }
 
-      if (['/api/transcribe', '/api/claim', '/api/bmc-webhook'].includes(p))
+      if (['/api/transcribe', '/api/meetings', '/api/claim', '/api/bmc-webhook'].includes(p))
         return send(res, 405, { error: 'this endpoint only accepts POST' }, 'application/json', { Allow: 'POST' });
       send(res, 404, { error: 'not found' });
     } catch (e) {
@@ -700,17 +1017,19 @@ export function createServer() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // One odd request must not take down everyone's waiting jobs (they live in memory): log it and keep serving.
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0));   // so 'exit' runs and a meeting's engine is stopped too
   process.on('uncaughtException', e => console.error('uncaught:', e));
   process.on('unhandledRejection', e => console.error('unhandled:', e));
   setInterval(() => {
     const now = Date.now();
     for (const [id, j] of jobs) {
-      if (j.finished && now - j.finished > RESULT_TTL) jobs.delete(id);
+      if (j.finished && now - j.finished > RESULT_TTL && !(j.polish && j.status === 'done' && !['done', 'failed'].includes(j.polish.status))) jobs.delete(id);
       if (j.status === 'uploaded' && now - j.held > HOLD_TTL) { jobs.delete(id); fs.rmSync(j.file, { force: true }); }
     }
     for (const l of Object.values(limits)) l.sweep(now);
   }, 60e3).unref();
   // Always 127.0.0.1, never *:port. The Cloudflare tunnel is the only way in.
   const server = createServer();
+  server.requestTimeout = 30 * 60e3;   // Node stops at 5 minutes: too short for 90 MB on a slow connection
   server.listen(PORT, '127.0.0.1', () => console.log(`transcribe on http://127.0.0.1:${server.address().port} (engine: ${USE_MLX ? 'mlx-whisper' : 'whisper.cpp'})`));
 }

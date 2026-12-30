@@ -1,6 +1,59 @@
 {
   "strings": {
     "en": {
+      "tabFile": "File",
+      "tabLive": "Live meeting",
+      "srcLabel": "Where to look for audio",
+      "liveH": "Caption a live meeting",
+      "liveSub": "Read along as people talk, and get answers to the questions they ask.",
+      "listenTo": "What to listen to",
+      "callT": "A call on this computer",
+      "callD": "Your microphone and the tab with the call. Your browser asks which tab to share: pick it and turn on its audio.",
+      "roomT": "A meeting in the room",
+      "roomD": "Only your microphone. Captions do not say who is speaking.",
+      "ansOn": "Answer questions as they come up",
+      "notesL": "Notes the answers can use",
+      "optional": "(optional)",
+      "notesPh": "Paste an agenda, prices or names. Answers check these first.",
+      "consent": "Let everyone know the meeting is being captioned before you start.",
+      "startCap": "Start captions",
+      "starting": "Starting...",
+      "needKey": "Live meetings are for supporters. Add your key under About and API.",
+      "addKey": "Add my key",
+      "isLive": "Live",
+      "isPaused": "Paused",
+      "isSaving": "Saving",
+      "isLost": "Reconnecting",
+      "pause": "Pause captions",
+      "resume": "Resume captions",
+      "float": "Open the floating window",
+      "unfloat": "Back to the full page",
+      "floating": "Captions are in the floating window.",
+      "endM": "End meeting",
+      "endShort": "End",
+      "meetingName": "Meeting, {t}",
+      "you": "You",
+      "others": "Others",
+      "answers": "Answers",
+      "listening": "Listening for the next question",
+      "answering": "Answering",
+      "waitWords": "Listening. Captions appear as soon as someone speaks.",
+      "fromMeeting": "From this meeting, {t}",
+      "fromNotes": "From your notes",
+      "fromGeneral": "General knowledge, worth checking",
+      "copyAns": "Copy answer",
+      "dismiss": "Dismiss",
+      "earlier": "See earlier ones",
+      "fewer": "Show only the latest",
+      "ansNote": "Written by an AI model during the meeting. Check anything important against the full text.",
+      "shareAgain": "Share the call again",
+      "tabGone": "The call's audio stopped. Only your microphone is being captioned.",
+      "noTabAudio": "That tab was shared without its audio. Start again and turn on the option to share tab audio.",
+      "noMic": "The microphone is not available. Allow it for this site and try again.",
+      "noShare": "No tab was shared, so nothing was started.",
+      "noWords": "Nothing was said, so nothing was saved.",
+      "trouble": "Captions are having trouble. Trying again.",
+      "meetingOver": "The meeting was ended by the server. What was captioned is saved.",
       "about": "About and API",
       "coffeeBtn": "Buy me a coffee",
       "library": "Library",
@@ -40,7 +93,7 @@
       "ossBody": "Your audio is deleted as soon as it is transcribed, and transcripts are saved only in your browser. The code is public, so you can check.",
       "ossLink": "View the code on GitHub",
       "keyTitle": "Donated? Get your API key",
-      "keyBody": "Supporters get 30 transcriptions per hour and skip the line. Enter the email you used on Buy Me a Coffee.",
+      "keyBody": "Supporters get 30 transcriptions per hour, recordings of up to 8 hours, and skip the line. Enter the email you used on Buy Me a Coffee.",
       "keyBtn": "Get my key",
       "keyNone": "No donation found for that email yet. It can take a minute to arrive.",
       "keyOk": "Thank you. Your key is saved in this browser and used here automatically:",
@@ -116,10 +169,19 @@
       "what1": "Pauses longer than 2 seconds were shortened to half a second.",
       "what2": "The sound was saved as compact mono speech audio. The model listens in mono anyway.",
       "what3": "Your original file was not touched.",
-      "overTag": "Over the 3 hour limit",
+      "overTag": "Over the {h} hour limit",
       "overTitle": "Still too long after shortening",
-      "overText": "We removed {s} of silence, but more than 3 hours of audio are left. Cut out at least {x} that you do not need, or transcribe only the first 3 hours.",
-      "first3": "Use the first 3 hours",
+      "overText": "We removed {s} of silence, but more than {h} hours of audio are left. Cut out at least {x} that you do not need, or transcribe only the first {h} hours.",
+      "firstHours": "Use the first {h} hours",
+      "needCut": "Cut {x} more to fit the {h} hour limit",
+      "needFits": "It fits the {h} hour limit, with {x} to spare",
+      "outOf": "{a} of {b}",
+      "sizeNow": "File size",
+      "sizeAbout": "New file size, about",
+      "offerTitle": "Rather not cut anything?",
+      "offerText": "Buy me a coffee and send recordings of up to 8 hours. You also go first in line.",
+      "payTitle": "Send up to 8 hours",
+      "payBody": "Buy me a coffee in the new tab, then come back and enter the same email here. This recording then continues by itself, so keep this tab open.",
       "badTag": "File not uploaded",
       "badTitle": "This browser cannot make the file smaller",
       "badText": "{f} is {a} and uploads stop at 100 MB. Either of these will work:",
@@ -146,6 +208,59 @@
       "gapCut": "You removed {n}, from {a} to {b}"
     },
     "es": {
+      "tabFile": "Archivo",
+      "tabLive": "Reunión en vivo",
+      "srcLabel": "De dónde viene el audio",
+      "liveH": "Subtitula una reunión en vivo",
+      "liveSub": "Lee lo que se dice mientras se habla y recibe respuestas a las preguntas que surjan.",
+      "listenTo": "Qué escuchar",
+      "callT": "Una llamada en esta computadora",
+      "callD": "Tu micrófono y la pestaña de la llamada. Tu navegador pregunta qué pestaña compartir: elígela y activa su audio.",
+      "roomT": "Una reunión en persona",
+      "roomD": "Solo tu micrófono. Los subtítulos no dicen quién habla.",
+      "ansOn": "Responder las preguntas que surjan",
+      "notesL": "Notas que pueden usar las respuestas",
+      "optional": "(opcional)",
+      "notesPh": "Pega una agenda, precios o nombres. Las respuestas los revisan primero.",
+      "consent": "Avisa a todos que la reunión se está subtitulando antes de empezar.",
+      "startCap": "Empezar",
+      "starting": "Empezando...",
+      "needKey": "Las reuniones en vivo son para quienes apoyan el proyecto. Agrega tu clave en Acerca de y API.",
+      "addKey": "Agregar mi clave",
+      "isLive": "En vivo",
+      "isPaused": "En pausa",
+      "isSaving": "Guardando",
+      "isLost": "Reconectando",
+      "pause": "Pausar subtítulos",
+      "resume": "Reanudar subtítulos",
+      "float": "Abrir la ventana flotante",
+      "unfloat": "Volver a la página completa",
+      "floating": "Los subtítulos están en la ventana flotante.",
+      "endM": "Terminar reunión",
+      "endShort": "Terminar",
+      "meetingName": "Reunión, {t}",
+      "you": "Tú",
+      "others": "Los demás",
+      "answers": "Respuestas",
+      "listening": "Esperando la próxima pregunta",
+      "answering": "Respondiendo",
+      "waitWords": "Escuchando. Los subtítulos aparecen en cuanto alguien habla.",
+      "fromMeeting": "De esta reunión, {t}",
+      "fromNotes": "De tus notas",
+      "fromGeneral": "Conocimiento general, conviene verificar",
+      "copyAns": "Copiar respuesta",
+      "dismiss": "Descartar",
+      "earlier": "Ver las anteriores",
+      "fewer": "Ver solo la última",
+      "ansNote": "Las escribió un modelo de IA durante la reunión. Verifica lo importante en el texto completo.",
+      "shareAgain": "Compartir la llamada otra vez",
+      "tabGone": "El audio de la llamada se detuvo. Solo se subtitula tu micrófono.",
+      "noTabAudio": "Esa pestaña se compartió sin audio. Empieza de nuevo y activa la opción de compartir el audio de la pestaña.",
+      "noMic": "El micrófono no está disponible. Permítelo para este sitio e intenta de nuevo.",
+      "noShare": "No se compartió ninguna pestaña, así que no se empezó.",
+      "noWords": "No se dijo nada, así que no se guardó nada.",
+      "trouble": "Los subtítulos tienen problemas. Intentando de nuevo.",
+      "meetingOver": "El servidor terminó la reunión. Lo subtitulado quedó guardado.",
       "about": "Acerca de y API",
       "coffeeBtn": "Invítame un café",
       "library": "Biblioteca",
@@ -185,7 +300,7 @@
       "ossBody": "Tu audio se borra en cuanto se transcribe, y las transcripciones se guardan solo en tu navegador. El código es público, así que puedes comprobarlo.",
       "ossLink": "Ver el código en GitHub",
       "keyTitle": "¿Donaste? Obtén tu clave de API",
-      "keyBody": "Quienes apoyan el proyecto tienen 30 transcripciones por hora y pasan primero en la fila. Escribe el correo que usaste en Buy Me a Coffee.",
+      "keyBody": "Quienes apoyan el proyecto tienen 30 transcripciones por hora, grabaciones de hasta 8 horas, y pasan primero en la fila. Escribe el correo que usaste en Buy Me a Coffee.",
       "keyBtn": "Obtener mi clave",
       "keyNone": "Aún no hay una donación con ese correo. Puede tardar un minuto en llegar.",
       "keyOk": "Gracias. Tu clave quedó guardada en este navegador y se usa aquí automáticamente:",
@@ -201,11 +316,14 @@
       "errors": {
         "could not read this file as audio": "no se pudo leer este archivo como audio",
         "audio is longer than 3 hours": "el audio dura más de 3 horas",
+        "audio is longer than 8 hours": "el audio dura más de 8 horas",
         "the file has no audio": "el archivo no tiene audio",
         "transcription failed": "la transcripción falló",
         "file is larger than 100 MB": "el archivo pesa más de 100 MB",
         "send the audio file as the request body": "el archivo está vacío",
         "the queue is full, try again in a few minutes": "la fila está llena, intenta de nuevo en unos minutos",
+        "live meetings need a supporter key": "las reuniones en vivo necesitan una clave de quien apoya el proyecto",
+        "another meeting is being captioned right now": "ya se está subtitulando otra reunión en este momento",
         "unknown API key": "la clave de API no es válida",
         "no such job (results are dropped one hour after they finish)": "la transcripción ya no está disponible, súbela de nuevo",
         "too many attempts, try again later": "demasiados intentos, intenta más tarde",
@@ -274,10 +392,19 @@
       "what1": "Las pausas de más de 2 segundos se acortaron a medio segundo.",
       "what2": "El sonido se guardó como audio de voz compacto en mono. El modelo escucha en mono de todos modos.",
       "what3": "Tu archivo original no se modificó.",
-      "overTag": "Supera el límite de 3 horas",
+      "overTag": "Supera el límite de {h} horas",
       "overTitle": "Sigue siendo demasiado largo",
-      "overText": "Quitamos {s} de silencio, pero quedan más de 3 horas de audio. Quita al menos {x} que no necesites, o transcribe solo las primeras 3 horas.",
-      "first3": "Usar las primeras 3 horas",
+      "overText": "Quitamos {s} de silencio, pero quedan más de {h} horas de audio. Quita al menos {x} que no necesites, o transcribe solo las primeras {h} horas.",
+      "firstHours": "Usar las primeras {h} horas",
+      "needCut": "Quita {x} más para no pasar de {h} horas",
+      "needFits": "Ya cabe en el límite de {h} horas, y sobran {x}",
+      "outOf": "{a} de {b}",
+      "sizeNow": "Tamaño del archivo",
+      "sizeAbout": "Tamaño nuevo, aprox.",
+      "offerTitle": "¿Prefieres no quitar nada?",
+      "offerText": "Invítame un café y envía grabaciones de hasta 8 horas. Además pasas primero en la fila.",
+      "payTitle": "Envía hasta 8 horas",
+      "payBody": "Invítame un café en la pestaña nueva, luego vuelve y escribe aquí el mismo correo. Esta grabación continuará sola, así que deja esta pestaña abierta.",
       "badTag": "Archivo no subido",
       "badTitle": "Este navegador no puede reducir el archivo",
       "badText": "{f} pesa {a} y el límite es 100 MB. Cualquiera de estas opciones funciona:",
@@ -325,7 +452,7 @@
         {
           "h": "Free, and nothing is kept",
           "p": [
-            "There is no account and no paid plan. Each person can transcribe 3 files per hour, up to 3 hours each. Files over 100 MB are made smaller in your browser before they upload.",
+            "There is no account and no subscription. Each person can transcribe 3 files per hour, up to 3 hours each. People who buy me a coffee can send up to 8 hours. Files over 100 MB are made smaller in your browser before they upload.",
             "Your audio is deleted the moment the transcript is produced. Transcripts are saved in your own browser, not on the server. The project is open source, so anyone can <a href=\"https://github.com/SantiagoSiordia/transcribe\">read the code</a> and confirm it. See the <a href=\"/privacy\">privacy page</a> for the details."
           ]
         }
@@ -333,7 +460,7 @@
       "faq": [
         {
           "q": "Is it really free?",
-          "a": "Yes. It runs on my own computer, so there is no bill per minute of audio. If it saves you time you can buy me a coffee, but nothing is locked behind a payment."
+          "a": "Yes. It runs on my own computer, so there is no bill per minute of audio. Recordings of up to 3 hours cost nothing. If you buy me a coffee, you can send up to 8 hours and you go first in line."
         },
         {
           "q": "Which languages does it understand?",
@@ -407,7 +534,7 @@
         },
         {
           "q": "How long can the recording be?",
-          "a": "Up to 3 hours per file. If it is over 100 MB, the page makes it smaller before uploading."
+          "a": "Up to 3 hours per file, or 8 if you buy me a coffee. If it is over 100 MB, the page makes it smaller before uploading."
         },
         {
           "q": "Is my recording kept?",
@@ -440,7 +567,7 @@
         },
         {
           "q": "Can it handle a long memo?",
-          "a": "Yes, up to 3 hours per file. If it is over 100 MB, the page makes it smaller before uploading."
+          "a": "Yes, up to 3 hours per file, or 8 if you buy me a coffee. If it is over 100 MB, the page makes it smaller before uploading."
         },
         {
           "q": "Who can hear my memo?",
@@ -497,6 +624,7 @@
             "Your file is uploaded to a computer I own, written to a temporary file, transcribed by a program running on that same computer, and deleted the moment the job ends, whether it worked or failed. Any leftover temporary file is also wiped each time the service starts. The upload starts when you choose the file; if you never press Transcribe, it is deleted after 10 minutes, or right away if you choose a different file.",
             "For the Paragraphs view, a second open model (Gemma) on that same computer tidies the punctuation and paragraph breaks. It is not allowed to change your words: if its version differs by a single word, it is thrown away and the original is kept. The Timestamps view is always exactly what Whisper produced.",
             "The Summary is written by that same local model. Unlike the paragraphs it is new text, so it can miss or misstate things; treat it as a quick overview.",
+            "Live meetings work differently: the sound is sent as people talk, is held in memory only until it is captioned, and is never written to a file. The same local models write the captions and the answers. When the meeting ends the server keeps only the text, for up to one hour, to write the summary. An answer marked as general knowledge comes from the model's memory and can be wrong.",
             "The transcript is held in memory for up to one hour so your browser can fetch it, then it is dropped. It is never written to disk on the server. The copy you see in the Library is saved in your own browser and you can delete it there."
           ]
         },
@@ -532,7 +660,7 @@
         {
           "h": "Gratis, y no se guarda nada",
           "p": [
-            "No hay cuenta ni plan de pago. Cada persona puede transcribir 3 archivos por hora, de hasta 3 horas cada uno. Los archivos de más de 100 MB se reducen en tu navegador antes de subirse.",
+            "No hay cuenta ni suscripción. Cada persona puede transcribir 3 archivos por hora, de hasta 3 horas cada uno. Quienes me invitan un café pueden enviar hasta 8 horas. Los archivos de más de 100 MB se reducen en tu navegador antes de subirse.",
             "Tu audio se borra en el momento en que se genera la transcripción. Las transcripciones se guardan en tu propio navegador, no en el servidor. El proyecto es de código abierto, así que cualquiera puede <a href=\"https://github.com/SantiagoSiordia/transcribe\">leer el código</a> y confirmarlo. Los detalles están en la <a href=\"/es/privacidad\">página de privacidad</a>."
           ]
         }
@@ -540,7 +668,7 @@
       "faq": [
         {
           "q": "¿De verdad es gratis?",
-          "a": "Sí. Funciona en mi propia computadora, así que no pago por minuto de audio. Si te ahorra tiempo puedes invitarme un café, pero nada está bloqueado detrás de un pago."
+          "a": "Sí. Funciona en mi propia computadora, así que no pago por minuto de audio. Las grabaciones de hasta 3 horas no cuestan nada. Si me invitas un café, puedes enviar hasta 8 horas y pasas primero en la fila."
         },
         {
           "q": "¿Qué idiomas entiende?",
@@ -614,7 +742,7 @@
         },
         {
           "q": "¿Cuánto puede durar la grabación?",
-          "a": "Hasta 3 horas por archivo. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
+          "a": "Hasta 3 horas por archivo, u 8 si me invitas un café. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
         },
         {
           "q": "¿Se guarda mi grabación?",
@@ -647,7 +775,7 @@
         },
         {
           "q": "¿Sirve para notas largas?",
-          "a": "Sí, hasta 3 horas por archivo. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
+          "a": "Sí, hasta 3 horas por archivo, u 8 si me invitas un café. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
         },
         {
           "q": "¿Quién puede escuchar mi nota?",
@@ -704,6 +832,7 @@
             "Tu archivo se sube a una computadora mía, se escribe en un archivo temporal, lo transcribe un programa en esa misma computadora, y se borra en el momento en que termina el trabajo, haya funcionado o no. Cualquier archivo temporal que quede también se elimina cada vez que el servicio arranca. La subida empieza cuando eliges el archivo; si nunca presionas Transcribir, se borra a los 10 minutos, o de inmediato si eliges otro archivo.",
             "Para la vista de Párrafos, un segundo modelo abierto (Gemma) en esa misma computadora arregla la puntuación y los saltos de párrafo. No puede cambiar tus palabras: si su versión difiere en una sola palabra, se descarta y se conserva el original. La vista con tiempos es siempre exactamente lo que produjo Whisper.",
             "El Resumen lo escribe ese mismo modelo local. A diferencia de los párrafos es texto nuevo, así que puede omitir o describir mal algo; tómalo como un vistazo rápido.",
+            "Las reuniones en vivo funcionan distinto: el sonido se envía mientras se habla, se guarda en memoria solo hasta que se subtitula y nunca se escribe en un archivo. Los mismos modelos locales escriben los subtítulos y las respuestas. Al terminar, el servidor guarda solo el texto, hasta una hora, para escribir el resumen. Una respuesta marcada como conocimiento general viene de la memoria del modelo y puede estar mal.",
             "La transcripción se mantiene en memoria hasta una hora para que tu navegador pueda recogerla, y después se descarta. Nunca se escribe en disco en el servidor. La copia que ves en la Biblioteca se guarda en tu propio navegador y ahí mismo la puedes borrar."
           ]
         },
