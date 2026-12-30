@@ -3,6 +3,8 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      FFMPEG_BIN: ffmpeg   # the default is the Mac path; a missing binary keeps npm test alive until its 10-minute timeout
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
