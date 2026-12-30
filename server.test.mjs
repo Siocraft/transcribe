@@ -53,6 +53,18 @@ assert.deepEqual(parseAnswer('NOTES - 4,200 dollars.\nFor the launch.', [], true
   assert.deepEqual(got, lines.filter(l => got.includes(l)));                          // in the order they were said
 }
 
+// live captions into paragraphs: a new one at a change of speaker, after a pause over 2 s, or at a sentence end once it is long
+{
+  const { group } = await import('./public/live.js');
+  const say = (src, start, end, text) => ({ src, start, end, text }), shape = lines => group(lines).map(g => [g.src, g.lines.map(l => l.start)]);
+  assert.deepEqual(shape([say('tab', 0, 1, 'a'), say('tab', 3, 4, 'b'), say('mic', 4, 5, 'c'), say('mic', 7.1, 8, 'd')]), [['tab', [0, 3]], ['mic', [4]], ['mic', [7.1]]]);   // a pause of exactly 2 s does not split
+  const long = 'x'.repeat(401);
+  assert.deepEqual(shape([say('mic', 0, 1, long + '.'), say('mic', 1, 2, 'b')]), [['mic', [0]], ['mic', [1]]]);
+  assert.deepEqual(shape([say('mic', 0, 1, long), say('mic', 1, 2, 'b')]), [['mic', [0, 1]]]);   // long, but in the middle of a sentence
+  const late = [say('mic', 2, 3, 'b'), say('mic', 0, 1, 'a')];
+  assert.deepEqual(shape(late), [['mic', [0, 2]]]); assert.equal(late[0].start, 2);   // sorted, without touching the caller's list
+}
+
 // webhook signature: hex or base64 of HMAC-SHA256(raw body), nothing else
 const body = Buffer.from('{"type":"donation.created","data":{"supporter_email":"Ana@Example.com"}}');
 const mac = crypto.createHmac('sha256', 's3cret').update(body).digest();
