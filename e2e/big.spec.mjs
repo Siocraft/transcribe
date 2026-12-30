@@ -45,6 +45,18 @@ for (const [lang, L] of Object.entries(LOCALES)) {
       await expect(page.locator('#status')).toHaveText(T.noFile);
     });
 
+    test('a small file gets its long silence shortened too, without a panel', async ({ page }, info) => {
+      const f = info.outputPath('small.wav'); wav(f, 40, s => s < 2 || s >= 32);
+      const sent = uploads(page);
+      await page.setInputFiles('#file', f);
+      await expect(page.locator('#status')).toHaveText(new RegExp(T.uploadedQuiet.split('{s}')[0] + '30 s'));
+      await expect(page.locator('#drop')).toBeVisible();
+      expect(sent).toHaveLength(1);
+      expect(await page.evaluate(() => made.blob.size)).toBeLessThan(100e3);
+      await finish(page, T);
+      await expect(page.locator('#segs time')).toHaveText(['00:00', '00:32']);
+    });
+
     test('cancel while it is being made smaller', async ({ page }, info) => {
       const f = info.outputPath('big.wav'); wav(f, 600, () => true);
       const sent = uploads(page);

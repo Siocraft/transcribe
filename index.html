@@ -573,16 +573,16 @@ $('#del').onclick = () => {
 // ---- new transcription ----
 const drop = $('#drop');
 let up = null;   // the chosen file's upload: { x: the request, id: set once the server has the file, go: Transcribe was pressed }
-const status = s => { $('#status').textContent = s; $('#dropSub').textContent = busy || up ? s : T.dropSub; };
+const status = s => { $('#status').textContent = s; $('#dropSub').textContent = busy || up || making ? s : T.dropSub; };
 const bar = p => { for (const b of [$('#bar'), $('#pBar')]) { b.classList.toggle('scan', p == null); b.style.setProperty('--p', p ?? 0); } $('#pBar').setAttribute('aria-valuenow', Math.round((p ?? 0) * 100)); };   // a fraction while uploading, null = working, length unknown
-const setBusy = b => { busy = b; if (b) panel(''); drop.style.minHeight = b ? drop.offsetHeight + 'px' : ''; document.body.classList.toggle('busy', b); if (!b && !up) { bar(0); $('#dropSub').textContent = T.dropSub; } goBtn(); };
+const setBusy = b => { busy = b; if (b) panel(''); drop.style.minHeight = b ? drop.offsetHeight + 'px' : ''; document.body.classList.toggle('busy', b); if (!b && !up && !making) { bar(0); $('#dropSub').textContent = T.dropSub; } goBtn(); };
 // Transcribe is off, with a spinner, while the file is still uploading or the job is running
 function goBtn() {
-  const sending = !!up && !up.id, making = phase === 'work', g = $('#go');
-  g.disabled = busy || sending || making || !file;
-  g.classList.toggle('loading', busy || sending || making);
+  const sending = !!up && !up.id, g = $('#go');
+  g.disabled = busy || sending || !!making || !file;
+  g.classList.toggle('loading', busy || sending || !!making);
   g.textContent = busy ? T.transcribing : making ? T.preparing : sending ? T.uploadingBtn : phase === 'over' ? T.cutParts : T.transcribe;
-  $('#cut').hidden = busy || !file;
+  $('#cut').hidden = busy || !!making || !file;
   $('#cancel').hidden = !file && !busy;
   $('#cancel span').textContent = busy ? T.cancel : T.remove;
 }
@@ -607,7 +607,7 @@ function pick(f) {
   if (!f || busy) return;
   forget(); stopMaking(); made = scan = null; cuts = []; panel('');
   file = f; $('#dropTitle').textContent = f.name;
-  if (f.size > MAX) make(); else upload();
+  make();
   drop.classList.toggle('has', !!file);
   setBusy(false);
 }
@@ -626,7 +626,7 @@ function upload(go = false) {
     if (x.status !== 202) return fail(x.status, r);
     onbeforeunload = null; mine.id = r.id; bar(1); goBtn();
     if (phase === 'up') panel('ready');
-    mine.go ? start() : status(T.uploaded);
+    mine.go ? start() : status(uploadedText());
   };
   x.send(made?.blob ?? file);
 }
@@ -747,7 +747,8 @@ let phase = '';                  // which panel is open: '' (the drop zone), wor
 let made = null;                 // the file made here, sent instead of the original: { blob, removed, duration, left, peaks, overAt }
 let scan = null;                 // what the last pass learned about the original, for the cut editor
 let cuts = [], making = null;    // parts to leave out, as [start, end] in seconds; the pass that is running
-const stopMaking = () => { making?.abort(); making = null; };
+const stopMaking = () => { making?.abort(); making = null; drop.classList.remove('up'); };
+const uploadedText = () => { const q = made && phase === '' ? gone(made.removed, 'quiet') : 0; return q >= 1 ? T.uploadedQuiet.replace('{s}', span(q)) : T.uploaded; };
 const size = b => (b / 1048576 < 10 ? (b / 1048576).toFixed(1) : Math.round(b / 1048576)) + ' MB';
 const facts = (box, rows) => $(box).replaceChildren(...rows.filter(Boolean).map(([k, v]) => el('div', { className: 'stat' }, k, el('b', {}, v))));
 const gone = (list, kind) => list.reduce((n, g) => n + (g.kind === kind ? g.end - g.start : 0), 0);
@@ -794,14 +795,17 @@ function panel(p) {
 }
 
 // One pass over the original: mono, long silences shortened, `cuts` left out. keep: false = only look, for the cut editor.
+// Every file gets it, because Whisper loses words around long silences. A file under 100 MB with no cuts goes through
+// without a panel, and is sent as it is when there is no silence to shorten or this browser cannot do it.
 async function make(keep = true) {
   stopMaking();
   const ctl = making = new AbortController(); let last = 0;
-  panel('work'); bar(0); status(T.preparing);
+  const plain = keep && file.size <= MAX && !cuts.length;
+  panel(plain ? '' : 'work'); drop.classList.toggle('up', plain); bar(0); status(T.preparing);
   onbeforeunload = e => e.preventDefault();
   const onProgress = s => {
     if (ctl.signal.aborted || Date.now() - last < 200) return;
-    last = Date.now(); bar(s.p); paint($('#pWave'), 72, 0, s.total, s);
+    last = Date.now(); bar(s.p); if (plain) return; paint($('#pWave'), 72, 0, s.total, s);
     facts('#pFacts', [[T.quietGone, clock(gone(s.removed, 'quiet'))], keep && [T.sizeSoFar, size(s.bytes)]]);
   };
   let r;
@@ -809,18 +813,22 @@ async function make(keep = true) {
   catch (e) { if (!ctl.signal.aborted) console.warn('shrink:', e); r = null; }
   if (ctl.signal.aborted) return false;
   making = null; if (!up || up.id) onbeforeunload = null;
+  if (plain && (!r || r.left < 0.2 || (!r.removed.length && r.left <= LIMIT))) {
+    if (r) scan ??= { peaks: r.peaks, duration: r.duration, removed: [] };
+    made = null; upload(); return true;
+  }
   if (!r || r.left < 0.2 || r.blob.size > MAX) {
     if (keep) { made = null; panel('bad'); } else { panel(''); status(T.noCut); }
     return false;
   }
   scan ??= { peaks: r.peaks, duration: r.duration, removed: r.removed.filter(g => g.kind === 'quiet') };
-  if (!keep) { if (up?.id) status(T.uploaded); return true; }
+  if (!keep) { if (up?.id) status(uploadedText()); return true; }
   made = r;
-  if (r.left > LIMIT) { panel('over'); status(T.overTag); } else { panel('up'); upload(); }
+  if (r.left > LIMIT) { panel('over'); status(T.overTag); } else { if (!plain) panel('up'); upload(); }
   return true;
 }
 $('#pCancel').onclick = () => {
-  if (phase === 'work' && up) { stopMaking(); panel(''); status(up.id ? T.uploaded : T.uploadingBtn); }   // only reading for the editor: the chosen file stays
+  if (phase === 'work' && up) { stopMaking(); panel(''); status(up.id ? uploadedText() : T.uploadingBtn); }   // only reading for the editor: the chosen file stays
   else { forget(); reset(); }
 };
 $('#pFirst').onclick = () => {   // the file already stops at 3 hours; the rest counts as cut
@@ -916,7 +924,7 @@ $('#cSave').onclick = () => {
   cuts = ed.cuts; ed = null; hush();
   forget();   // a version with those parts may be on the server already: delete it before sending the new one
   made = null;
-  if (cuts.length || file.size > MAX) make(); else { panel(''); upload(); }
+  make();
 };
 
 // ---- modal ----
