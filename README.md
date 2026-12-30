@@ -96,7 +96,7 @@ npm run e2e       # 67 browser and API flows in English and Spanish, about a min
 npm run e2e:real  # the same flows against the real Whisper and Gemma on this machine, about 2 minutes
 ```
 
-GitHub runs the first two on every push. To also run them before `main` is pushed, and stop the push if they fail, turn the hook on once per clone: `git config core.hooksPath .githooks`.
+GitHub runs the first two on every pull request. `main` only changes through a pull request that passed them.
 
 The end-to-end tests start their own server on port 3115 with temporary data, so they never touch a running service. By default Whisper and the language model are replaced by stand-ins (`e2e/fake-whisper.mjs`, `e2e/fake-whisper-server.mjs`, `e2e/fake-speakers.mjs` and a stub in `e2e/stack.mjs`), which keeps the run fast and lets it run on GitHub; ffmpeg is real in both modes. `E2E_LOGS=1` shows the server's log, and a failing test leaves a screenshot and a trace in `test-results/`.
 
