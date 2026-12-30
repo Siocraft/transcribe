@@ -40,7 +40,7 @@
       "ossBody": "Your audio is deleted as soon as it is transcribed, and transcripts are saved only in your browser. The code is public, so you can check.",
       "ossLink": "View the code on GitHub",
       "keyTitle": "Donated? Get your API key",
-      "keyBody": "Supporters get 30 transcriptions per hour and skip the line. Enter the email you used on Buy Me a Coffee.",
+      "keyBody": "Supporters get 30 transcriptions per hour, recordings of up to 8 hours, and skip the line. Enter the email you used on Buy Me a Coffee.",
       "keyBtn": "Get my key",
       "keyNone": "No donation found for that email yet. It can take a minute to arrive.",
       "keyOk": "Thank you. Your key is saved in this browser and used here automatically:",
@@ -113,10 +113,19 @@
       "what1": "Pauses longer than 2 seconds were shortened to half a second.",
       "what2": "The sound was saved as compact mono speech audio. The model listens in mono anyway.",
       "what3": "Your original file was not touched.",
-      "overTag": "Over the 3 hour limit",
+      "overTag": "Over the {h} hour limit",
       "overTitle": "Still too long after shortening",
-      "overText": "We removed {s} of silence, but more than 3 hours of audio are left. Cut out at least {x} that you do not need, or transcribe only the first 3 hours.",
-      "first3": "Use the first 3 hours",
+      "overText": "We removed {s} of silence, but more than {h} hours of audio are left. Cut out at least {x} that you do not need, or transcribe only the first {h} hours.",
+      "firstHours": "Use the first {h} hours",
+      "needCut": "Cut {x} more to fit the {h} hour limit",
+      "needFits": "It fits the {h} hour limit, with {x} to spare",
+      "outOf": "{a} of {b}",
+      "sizeNow": "File size",
+      "sizeAbout": "New file size, about",
+      "offerTitle": "Rather not cut anything?",
+      "offerText": "Buy me a coffee and send recordings of up to 8 hours. You also go first in line.",
+      "payTitle": "Send up to 8 hours",
+      "payBody": "Buy me a coffee in the new tab, then come back and enter the same email here. This recording then continues by itself, so keep this tab open.",
       "badTag": "File not uploaded",
       "badTitle": "This browser cannot make the file smaller",
       "badText": "{f} is {a} and uploads stop at 100 MB. Either of these will work:",
@@ -182,7 +191,7 @@
       "ossBody": "Tu audio se borra en cuanto se transcribe, y las transcripciones se guardan solo en tu navegador. El código es público, así que puedes comprobarlo.",
       "ossLink": "Ver el código en GitHub",
       "keyTitle": "¿Donaste? Obtén tu clave de API",
-      "keyBody": "Quienes apoyan el proyecto tienen 30 transcripciones por hora y pasan primero en la fila. Escribe el correo que usaste en Buy Me a Coffee.",
+      "keyBody": "Quienes apoyan el proyecto tienen 30 transcripciones por hora, grabaciones de hasta 8 horas, y pasan primero en la fila. Escribe el correo que usaste en Buy Me a Coffee.",
       "keyBtn": "Obtener mi clave",
       "keyNone": "Aún no hay una donación con ese correo. Puede tardar un minuto en llegar.",
       "keyOk": "Gracias. Tu clave quedó guardada en este navegador y se usa aquí automáticamente:",
@@ -198,6 +207,7 @@
       "errors": {
         "could not read this file as audio": "no se pudo leer este archivo como audio",
         "audio is longer than 3 hours": "el audio dura más de 3 horas",
+        "audio is longer than 8 hours": "el audio dura más de 8 horas",
         "the file has no audio": "el archivo no tiene audio",
         "transcription failed": "la transcripción falló",
         "file is larger than 100 MB": "el archivo pesa más de 100 MB",
@@ -268,10 +278,19 @@
       "what1": "Las pausas de más de 2 segundos se acortaron a medio segundo.",
       "what2": "El sonido se guardó como audio de voz compacto en mono. El modelo escucha en mono de todos modos.",
       "what3": "Tu archivo original no se modificó.",
-      "overTag": "Supera el límite de 3 horas",
+      "overTag": "Supera el límite de {h} horas",
       "overTitle": "Sigue siendo demasiado largo",
-      "overText": "Quitamos {s} de silencio, pero quedan más de 3 horas de audio. Quita al menos {x} que no necesites, o transcribe solo las primeras 3 horas.",
-      "first3": "Usar las primeras 3 horas",
+      "overText": "Quitamos {s} de silencio, pero quedan más de {h} horas de audio. Quita al menos {x} que no necesites, o transcribe solo las primeras {h} horas.",
+      "firstHours": "Usar las primeras {h} horas",
+      "needCut": "Quita {x} más para no pasar de {h} horas",
+      "needFits": "Ya cabe en el límite de {h} horas, y sobran {x}",
+      "outOf": "{a} de {b}",
+      "sizeNow": "Tamaño del archivo",
+      "sizeAbout": "Tamaño nuevo, aprox.",
+      "offerTitle": "¿Prefieres no quitar nada?",
+      "offerText": "Invítame un café y envía grabaciones de hasta 8 horas. Además pasas primero en la fila.",
+      "payTitle": "Envía hasta 8 horas",
+      "payBody": "Invítame un café en la pestaña nueva, luego vuelve y escribe aquí el mismo correo. Esta grabación continuará sola, así que deja esta pestaña abierta.",
       "badTag": "Archivo no subido",
       "badTitle": "Este navegador no puede reducir el archivo",
       "badText": "{f} pesa {a} y el límite es 100 MB. Cualquiera de estas opciones funciona:",
@@ -319,7 +338,7 @@
         {
           "h": "Free, and nothing is kept",
           "p": [
-            "There is no account and no paid plan. Each person can transcribe 3 files per hour, up to 3 hours each. Files over 100 MB are made smaller in your browser before they upload.",
+            "There is no account and no subscription. Each person can transcribe 3 files per hour, up to 3 hours each. People who buy me a coffee can send up to 8 hours. Files over 100 MB are made smaller in your browser before they upload.",
             "Your audio is deleted the moment the transcript is produced. Transcripts are saved in your own browser, not on the server. The project is open source, so anyone can <a href=\"https://github.com/SantiagoSiordia/transcribe\">read the code</a> and confirm it. See the <a href=\"/privacy\">privacy page</a> for the details."
           ]
         }
@@ -327,7 +346,7 @@
       "faq": [
         {
           "q": "Is it really free?",
-          "a": "Yes. It runs on my own computer, so there is no bill per minute of audio. If it saves you time you can buy me a coffee, but nothing is locked behind a payment."
+          "a": "Yes. It runs on my own computer, so there is no bill per minute of audio. Recordings of up to 3 hours cost nothing. If you buy me a coffee, you can send up to 8 hours and you go first in line."
         },
         {
           "q": "Which languages does it understand?",
@@ -401,7 +420,7 @@
         },
         {
           "q": "How long can the recording be?",
-          "a": "Up to 3 hours per file. If it is over 100 MB, the page makes it smaller before uploading."
+          "a": "Up to 3 hours per file, or 8 if you buy me a coffee. If it is over 100 MB, the page makes it smaller before uploading."
         },
         {
           "q": "Is my recording kept?",
@@ -434,7 +453,7 @@
         },
         {
           "q": "Can it handle a long memo?",
-          "a": "Yes, up to 3 hours per file. If it is over 100 MB, the page makes it smaller before uploading."
+          "a": "Yes, up to 3 hours per file, or 8 if you buy me a coffee. If it is over 100 MB, the page makes it smaller before uploading."
         },
         {
           "q": "Who can hear my memo?",
@@ -526,7 +545,7 @@
         {
           "h": "Gratis, y no se guarda nada",
           "p": [
-            "No hay cuenta ni plan de pago. Cada persona puede transcribir 3 archivos por hora, de hasta 3 horas cada uno. Los archivos de más de 100 MB se reducen en tu navegador antes de subirse.",
+            "No hay cuenta ni suscripción. Cada persona puede transcribir 3 archivos por hora, de hasta 3 horas cada uno. Quienes me invitan un café pueden enviar hasta 8 horas. Los archivos de más de 100 MB se reducen en tu navegador antes de subirse.",
             "Tu audio se borra en el momento en que se genera la transcripción. Las transcripciones se guardan en tu propio navegador, no en el servidor. El proyecto es de código abierto, así que cualquiera puede <a href=\"https://github.com/SantiagoSiordia/transcribe\">leer el código</a> y confirmarlo. Los detalles están en la <a href=\"/es/privacidad\">página de privacidad</a>."
           ]
         }
@@ -534,7 +553,7 @@
       "faq": [
         {
           "q": "¿De verdad es gratis?",
-          "a": "Sí. Funciona en mi propia computadora, así que no pago por minuto de audio. Si te ahorra tiempo puedes invitarme un café, pero nada está bloqueado detrás de un pago."
+          "a": "Sí. Funciona en mi propia computadora, así que no pago por minuto de audio. Las grabaciones de hasta 3 horas no cuestan nada. Si me invitas un café, puedes enviar hasta 8 horas y pasas primero en la fila."
         },
         {
           "q": "¿Qué idiomas entiende?",
@@ -608,7 +627,7 @@
         },
         {
           "q": "¿Cuánto puede durar la grabación?",
-          "a": "Hasta 3 horas por archivo. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
+          "a": "Hasta 3 horas por archivo, u 8 si me invitas un café. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
         },
         {
           "q": "¿Se guarda mi grabación?",
@@ -641,7 +660,7 @@
         },
         {
           "q": "¿Sirve para notas largas?",
-          "a": "Sí, hasta 3 horas por archivo. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
+          "a": "Sí, hasta 3 horas por archivo, u 8 si me invitas un café. Si pesa más de 100 MB, la página lo reduce antes de subirlo."
         },
         {
           "q": "¿Quién puede escuchar mi nota?",

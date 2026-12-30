@@ -41,7 +41,7 @@ curl https://transcribe.santisiordia.com/api/jobs/ID
 | | Without a key | Supporter key |
 |---|---|---|
 | Transcriptions per hour | 3 per IP | 30 |
-| File | 100 MB, 3 hours | 100 MB, 3 hours |
+| File | 100 MB, 3 hours | 100 MB, 8 hours |
 | Queue | normal | goes first |
 
 A donation on Buy Me a Coffee creates a key automatically (webhook → `POST /api/bmc-webhook`). Claim it in the About and API dialog or with `POST /api/claim {"email": "…"}`, then send `Authorization: Bearer <key>`.

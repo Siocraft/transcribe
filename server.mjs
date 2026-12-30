@@ -39,7 +39,7 @@ const SUMMARY_MODEL = env.SUMMARY_MODEL || POLISH_MODEL;
 const TMP = env.TMP_DIR || path.join(os.tmpdir(), 'transcribe-uploads');
 
 const MAX_BYTES = 100 * 1024 * 1024;   // Cloudflare's free-plan upload ceiling
-const MAX_SECONDS = 3 * 3600;
+const MAX_HOURS = { free: 3, donor: 8 };   // 8 h at 24 kbps still fits under MAX_BYTES
 const MAX_QUEUE = 20;                  // waiting + uploading; bounds temp disk to ~2 GB
 const RESULT_TTL = 3600e3;
 const HOLD_TTL = 600e3;                // an upload nobody started is deleted after 10 minutes
@@ -163,14 +163,15 @@ const FAST = (env.WHISPER_ARGS ?? '').split(' ').filter(Boolean);
 // Those are not JSON. Strings are matched first and left alone, so the same words inside the transcript stay as spoken.
 export const parseEngineJson = raw => JSON.parse(raw.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, m => (m[0] === '"' ? m : 'null')));
 async function transcribe(job) {
+  const maxHours = MAX_HOURS[job.donor ? 'donor' : 'free'];
   const wav = job.file + '.wav', out = job.file + '-out';   // no dot: mlx-whisper cuts the output name at the last one
   try {
     if (!jobs.has(job.id)) throw new Error('cancelled');
     await run(FFMPEG, ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', FORMATS,
-      '-i', job.file, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-t', String(MAX_SECONDS + 1), '-f', 'wav', '-y', wav], 10 * 60e3, null, job)
+      '-i', job.file, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-t', String(maxHours * 3600 + 1), '-f', 'wav', '-y', wav], 10 * 60e3, null, job)
       .catch(e => { console.error('ffmpeg:', e.message); throw new Error('could not read this file as audio'); });
     const seconds = (fs.statSync(wav).size - 44) / 32000;   // 16 kHz, mono, 16-bit
-    if (seconds > MAX_SECONDS) throw new Error('audio is longer than 3 hours');
+    if (seconds > maxHours * 3600) throw new Error(job.donor ? 'audio is longer than 8 hours' : 'audio is longer than 3 hours');
     if (seconds < 0.2) throw new Error('the file has no audio');
     if (!jobs.has(job.id)) throw new Error('cancelled');   // cancelled during conversion
     Object.assign(job, { seconds, started: Date.now(), progress: 0 });
@@ -619,12 +620,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   setInterval(() => {
     const now = Date.now();
     for (const [id, j] of jobs) {
-      if (j.finished && now - j.finished > RESULT_TTL) jobs.delete(id);
+      if (j.finished && now - j.finished > RESULT_TTL && !(j.polish && j.status === 'done' && !['done', 'failed'].includes(j.polish.status))) jobs.delete(id);
       if (j.status === 'uploaded' && now - j.held > HOLD_TTL) { jobs.delete(id); fs.rmSync(j.file, { force: true }); }
     }
     for (const l of Object.values(limits)) l.sweep(now);
   }, 60e3).unref();
   // Always 127.0.0.1, never *:port. The Cloudflare tunnel is the only way in.
   const server = createServer();
+  server.requestTimeout = 30 * 60e3;   // Node stops at 5 minutes: too short for 90 MB on a slow connection
   server.listen(PORT, '127.0.0.1', () => console.log(`transcribe on http://127.0.0.1:${server.address().port} (engine: ${USE_MLX ? 'mlx-whisper' : 'whisper.cpp'})`));
 }
