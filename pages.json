@@ -458,7 +458,7 @@
           "h": "Free, and nothing is kept",
           "p": [
             "There is no account and no subscription. Each person can transcribe 3 files per hour, up to 3 hours each. People who buy me a coffee can send up to 8 hours. Files over 100 MB are made smaller in your browser before they upload.",
-            "Your audio is deleted the moment the transcript is produced. Transcripts are saved in your own browser, not on the server. The project is open source, so anyone can <a href=\"https://github.com/SantiagoSiordia/transcribe\">read the code</a> and confirm it. See the <a href=\"/privacy\">privacy page</a> for the details."
+            "Your audio is deleted the moment the transcript is produced. Transcripts are saved in your own browser, not on the server. The project is open source, so anyone can <a href=\"https://github.com/Siocraft/transcribe\">read the code</a> and confirm it. See the <a href=\"/privacy\">privacy page</a> for the details."
           ]
         }
       ],
@@ -640,7 +640,7 @@
             "To enforce the limit of 3 transcriptions per hour, the server remembers your IP address in memory for one hour. It is not written to a log. The site is delivered through Cloudflare, which carries the traffic as it does for a large part of the web.",
             "To know how much the service is used, the server keeps daily totals: how many people used it, how many files and how many minutes of audio. People are counted without keeping who they are: your IP address is scrambled with a random value that exists only in memory and is replaced every day, and the scrambled value is never saved.",
             "If you donate and claim an API key, the server stores a one-way hash of your email next to the key, not the email itself. The key is sent to you by email through a company called Resend, so your address passes through them when you ask for it.",
-            "I am not interested in your data. The project is open source so you do not have to take my word for it: <a href=\"https://github.com/SantiagoSiordia/transcribe\">read the code</a>."
+            "I am not interested in your data. The project is open source so you do not have to take my word for it: <a href=\"https://github.com/Siocraft/transcribe\">read the code</a>."
           ]
         }
       ]
@@ -666,7 +666,7 @@
           "h": "Gratis, y no se guarda nada",
           "p": [
             "No hay cuenta ni suscripción. Cada persona puede transcribir 3 archivos por hora, de hasta 3 horas cada uno. Quienes me invitan un café pueden enviar hasta 8 horas. Los archivos de más de 100 MB se reducen en tu navegador antes de subirse.",
-            "Tu audio se borra en el momento en que se genera la transcripción. Las transcripciones se guardan en tu propio navegador, no en el servidor. El proyecto es de código abierto, así que cualquiera puede <a href=\"https://github.com/SantiagoSiordia/transcribe\">leer el código</a> y confirmarlo. Los detalles están en la <a href=\"/es/privacidad\">página de privacidad</a>."
+            "Tu audio se borra en el momento en que se genera la transcripción. Las transcripciones se guardan en tu propio navegador, no en el servidor. El proyecto es de código abierto, así que cualquiera puede <a href=\"https://github.com/Siocraft/transcribe\">leer el código</a> y confirmarlo. Los detalles están en la <a href=\"/es/privacidad\">página de privacidad</a>."
           ]
         }
       ],
@@ -848,7 +848,7 @@
             "Para aplicar el límite de 3 transcripciones por hora, el servidor recuerda tu dirección IP en memoria durante una hora. No se escribe en ningún registro. El sitio se entrega a través de Cloudflare, que transporta el tráfico como lo hace para gran parte de la web.",
             "Para saber cuánto se usa el servicio, el servidor guarda totales diarios: cuántas personas lo usaron, cuántos archivos y cuántos minutos de audio. Las personas se cuentan sin guardar quiénes son: tu dirección IP se mezcla con un valor aleatorio que solo existe en memoria y se reemplaza cada día, y el valor mezclado nunca se guarda.",
             "Si donas y pides una clave de API, el servidor guarda un hash irreversible de tu correo junto a la clave, no el correo. La clave se te envía por correo a través de una empresa llamada Resend, así que tu dirección pasa por ellos cuando la pides.",
-            "No me interesan tus datos. El proyecto es de código abierto para que no tengas que creerme: <a href=\"https://github.com/SantiagoSiordia/transcribe\">lee el código</a>."
+            "No me interesan tus datos. El proyecto es de código abierto para que no tengas que creerme: <a href=\"https://github.com/Siocraft/transcribe\">lee el código</a>."
           ]
         }
       ]
