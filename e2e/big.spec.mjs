@@ -1,6 +1,6 @@
 // Files over 100 MB and the cut editor, in a real browser: the shrinking is the real thing, on audio made here.
 import fs from 'node:fs';
-import { test, expect, LOCALES } from './helpers.mjs';
+import { test, expect, LOCALES, sign } from './helpers.mjs';
 
 // 16-bit stereo WAV at 48 kHz: a tone wherever loud(second) says so, digital silence elsewhere
 function wav(file, secs, loud) {
@@ -128,7 +128,7 @@ for (const [lang, L] of Object.entries(LOCALES)) {
 
     // stand-ins for the shrinking, to reach the two dead ends without hours of audio
     const fake = (page, body) => page.route('**/public/shrink.js*', r => r.fulfill({ contentType: 'text/javascript', body: `export const restore = s => s; export async function shrink() { ${body} }` }));
-    test('still over 3 hours: cut, or use the first 3 hours', async ({ page }, info) => {
+    test('still over 3 hours: see how much to cut, or use the first 3 hours', async ({ page }, info) => {
       await fake(page, `return { blob: new Blob(['x']), duration: 15000, left: 13085, removed: [{ start: 100, end: 2015, kind: 'quiet' }], peaks: Array(60000).fill(.2), overAt: 12714 };`);
       const f = info.outputPath('long.wav'); wav(f, 600, () => false);
       await page.setInputFiles('#file', f);
@@ -137,10 +137,36 @@ for (const [lang, L] of Object.entries(LOCALES)) {
       await expect(page.locator('#go')).toHaveText(T.cutParts);
       await page.click('#go');
       await expect(page.locator('#cutter')).toBeVisible();
+      await expect(page.locator('#cNeedT')).toHaveText(T.needCut.replace('{x}', '39 min').replace('{h}', 3));
+      await expect(page.locator('#cFacts')).toContainText(T.outOf.replace('{a}', '3:38:05').replace('{b}', '3:00:00'));
+      await expect(page.locator('#cutter .offer')).toBeVisible();
+      await page.evaluate(() => markPart(5000, 8600)); await page.click('#cDel');            // an hour out
+      await expect(page.locator('#cNeed')).toHaveClass('fits');
+      await expect(page.locator('#cutter .offer')).toBeHidden();
       await page.click('#cCancel');
       await page.click('#pFirst');
       await expect(page.locator('#pTag')).toHaveText(T.uploadedTag);
       await expect(page.locator('#pFacts')).toContainText(T.youRemoved);
+    });
+    test('over 3 hours: a supporter claims the key and the whole recording continues', async ({ page, request }, info) => {
+      const email = `long-${lang}@example.com`, event = JSON.stringify({ type: 'donation.created', data: { supporter_email: email } });
+      await page.route('**/public/shrink.js*', r => r.fulfill({ contentType: 'text/javascript', body: `export const restore = s => s; export async function shrink(f, { limit }) {
+        window.asked = [...(window.asked || []), limit];
+        return { blob: new Blob(['x']), duration: 15000, left: 13085, removed: [{ start: 100, end: 2015, kind: 'quiet' }], peaks: Array(60000).fill(.2), overAt: limit < 13085 ? 12714 : null }; }` }));
+      const f = info.outputPath('long.wav'); wav(f, 600, () => false);
+      const sent = uploads(page);
+      await page.setInputFiles('#file', f);
+      await page.click('#prep .offer .btn');
+      await expect(page.locator('#mTitle')).toHaveText(T.payTitle);
+      await request.post('/api/bmc-webhook', { data: event, headers: { 'content-type': 'application/json', 'x-signature-sha256': sign(event) } });
+      await page.fill('#email', email);
+      await page.click('#claim button');
+      await expect(page.locator('#modal')).toBeHidden();
+      await expect(page.locator('#pTag')).toHaveText(T.uploadedTag);
+      expect(await page.evaluate(() => window.asked)).toEqual([3 * 3600 - 1, 8 * 3600 - 1]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].headers().authorization).toMatch(/^Bearer tr_/);
+      await expect(page.locator('#pFacts')).not.toContainText(T.youRemoved);
     });
     test('a browser that cannot do it says what to do', async ({ page }, info) => {
       await fake(page, `throw new Error('unsupported');`);

@@ -74,7 +74,7 @@ export function restore(segments, removed) {
 
 export const seconds = removed => removed.reduce((n, r) => n + r.end - r.start, 0);
 
-// Resolves to { blob, type, duration, left, removed, peaks, overAt }. Throws 'unsupported' when this browser cannot do it.
+// Resolves to { blob, duration, left, removed, peaks, overAt }. Throws 'unsupported' when this browser cannot do it.
 // `limit`: the file stops there (seconds of kept audio), and overAt is that moment in the original.
 export async function shrink(file, { cuts = [], limit = Infinity, onProgress = () => {}, signal } = {}) {
   const M = await import('./mediabunny.min.js');
@@ -82,7 +82,8 @@ export async function shrink(file, { cuts = [], limit = Infinity, onProgress = (
   let track, total;
   try { track = await input.getPrimaryAudioTrack(); total = await input.computeDuration(); } catch { throw new Error('unsupported'); }
   const opus = await M.canEncodeAudio('opus', { numberOfChannels: 1, sampleRate: RATE, quality: new M.Quality({ bitrate: 24000 }) });
-  const aac = !opus && await M.canEncodeAudio('aac', { numberOfChannels: 1, sampleRate: RATE, quality: new M.Quality({ bitrate: 32000 }) });
+  const rate = opus || limit > 3 * 3600 ? 24000 : 32000;   // AAC needs more to sound as good, but 8 hours of it would pass 100 MB
+  const aac = !opus && await M.canEncodeAudio('aac', { numberOfChannels: 1, sampleRate: RATE, quality: new M.Quality({ bitrate: rate }) });
   if (!track || !(opus || aac)) throw new Error('unsupported');
   const target = new M.BufferTarget();
   const output = new M.Output({ format: opus ? new M.OggOutputFormat() : new M.Mp4OutputFormat(), target });
@@ -100,12 +101,12 @@ export async function shrink(file, { cuts = [], limit = Infinity, onProgress = (
   const conversion = await M.Conversion.init({
     input, output, tracks: 'primary', video: { discard: true },
     audio: {
-      numberOfChannels: 1, sampleRate: RATE, codec: opus ? 'opus' : 'aac', quality: new M.Quality({ bitrate: opus ? 24000 : 32000 }), forceTranscode: true,
+      numberOfChannels: 1, sampleRate: RATE, codec: opus ? 'opus' : 'aac', quality: new M.Quality({ bitrate: rate }), forceTranscode: true,
       process(sample) {
         const data = new Float32Array(sample.numberOfFrames);
         sample.copyTo(data, { planeIndex: 0, format: 'f32' });
         trim.push(data);
-        onProgress({ p: Math.min(trim.time / total, 1), total, removed: trim.removed, peaks: trim.peaks, bytes: kept * 0.02 * (opus ? 3000 : 4000) });
+        onProgress({ p: Math.min(trim.time / total, 1), total, removed: trim.removed, peaks: trim.peaks, bytes: kept * 0.02 * rate / 8 });
         return take();
       },
     },

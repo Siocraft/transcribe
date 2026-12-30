@@ -129,6 +129,14 @@ code{font-size:13px;background:#F1F0EC;padding:6px 8px;border-radius:6px;overflo
 .panel p{margin:0;font-size:14px;line-height:1.55;color:#3F3F46;max-width:62ch}
 .panel .stat{border-bottom:none;border-top:1px solid #E8E6FC;padding:10px 0}
 .panel .bar{display:block;width:100%}
+.offer{display:flex;align-items:center;justify-content:space-between;gap:14px 20px;flex-wrap:wrap;background:#FFFBE0;border:1px solid #F0DC6A;border-radius:12px;padding:16px}
+.offer>div{flex:1 1 260px}.offer strong{font-size:15px}.offer .btn{min-height:44px}
+.offer[hidden]{display:none}
+#cNeed{display:flex;flex-direction:column;gap:8px;font-size:15px;font-weight:600;color:#B45309}
+#cNeed .bar i{background:#D97706}
+#cNeed.fits{color:#15803D}#cNeed.fits .bar i{background:#15803D}
+#cNeed[hidden]{display:none}
+#modal.pay .box:not(#keyBox){display:none}
 .note2{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.5;color:#3730A3}
 .tag{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#15803D}
 .tag.warn{color:#B45309}
@@ -449,16 +457,18 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
         <div class="bar" id="pBar" role="progressbar" aria-label="{{prepTitle}}" aria-valuemin="0" aria-valuemax="100"><i></i></div>
         <div id="pFacts"></div>
         <div class="note2" id="pPriv"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="pPrivT"></span></div>
+        <div class="offer" hidden><div><strong>{{offerTitle}}</strong><p>{{offerText}}</p></div><button class="btn coffee"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.500a2.500 2.500 0 0 1 0 5H17M8 3v2M12 3v2"/></svg>{{coffeeBtn}}</button></div>
         <details id="pWhat"><summary>{{whatTitle}}</summary><p>{{what1}}</p><p>{{what2}}</p><p>{{what3}}</p></details>
         <div class="split" style="align-items:center">
           <div class="icons"><button class="icon " id="pCancel" data-tip="{{remove}}" aria-label="{{remove}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button class="icon " id="pCut" data-tip="{{cutParts}}" aria-label="{{cutParts}}"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.100 15.900M14.500 14.500L20 20M8.100 8.100L12 12"/></svg></button></div>
-          <button class="btn outline" id="pFirst">{{first3}}</button>
+          <button class="btn outline" id="pFirst"></button>
           <label class="btn outline" for="file" id="pOther">{{otherFile}}</label>
         </div>
       </div>
 
       <div class="panel" id="cutter" hidden>
         <div style="display:flex;flex-direction:column;gap:6px"><h2>{{cutParts}}</h2><p>{{cutHelp}}</p></div>
+        <div id="cNeed" hidden><span id="cNeedT" aria-live="polite"></span><div class="bar" aria-hidden="true"><i></i></div></div>
         <div class="strip" id="cStrip"><div class="wave" id="cAll" aria-hidden="true"></div><div id="cWin" aria-hidden="true"></div><input type="range" id="cPan" aria-label="{{cutPan}}" min="0" step="any"></div>
         <div id="cZoom"><div class="wave" id="cWave" role="img" aria-label="{{waveLabel}}"></div><div id="cSel"></div><div id="cHead" hidden></div><button class="grip" id="cA" aria-label="{{cutStart}}"></button><button class="grip" id="cB" aria-label="{{cutEnd}}"></button></div>
         <div class="times"><span id="cT0"></span><span id="cT1"></span></div>
@@ -471,6 +481,7 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
         <div class="keys"><span><i></i>{{voices}}</span><span><i class="q"></i>{{silence}}</span></div>
         <ul id="cList" aria-label="{{cutList}}"></ul>
         <div id="cFacts" aria-live="polite"></div>
+        <div class="offer" hidden><div><strong>{{offerTitle}}</strong><p>{{offerText}}</p></div><button class="btn coffee"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.500a2.500 2.500 0 0 1 0 5H17M8 3v2M12 3v2"/></svg>{{coffeeBtn}}</button></div>
         <div class="split" style="align-items:center">
           <button class="btn ghost" id="cCancel" aria-label="{{cancel}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>{{cancel}}</span></button>
           <button class="go" id="cSave"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>{{cutSave}}</button>
@@ -576,7 +587,7 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
   <div class="split" style="flex-wrap:nowrap">
     <div style="display:flex;flex-direction:column;gap:8px">
       <h2 id="mTitle" style="font-size:22px;font-weight:700;letter-spacing:-.02em"></h2>
-      <p style="font-size:15px">{{modalBody}}</p>
+      <p style="font-size:15px" id="mBody"></p>
     </div>
     <button class="icon" data-close aria-label="{{close}}" style="flex:0 0 44px">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#17171A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -591,7 +602,7 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
     <a class="btn" href="{{repo}}" target="_blank" rel="noopener noreferrer">{{ossLink}}</a>
   </div>
 
-  <div class="box">
+  <div class="box" id="keyBox">
     <strong><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg>{{keyTitle}}</strong>
     <p id="keyMsg">{{keyBody}}</p>
     <form id="claim">
@@ -897,11 +908,14 @@ async function tidy(id) {
 
 // ---- big files and cuts: everything here happens in this browser, before the upload (public/shrink.js) ----
 const tools = () => import('/public/shrink.js?v={{shrinkV}}');
-const LIMIT = 3 * 3600 - 1;      // the server's 3 hours, minus a second for rounding
+const hours = () => (localStorage.getItem('apiKey') ? 8 : 3), limit = () => hours() * 3600 - 1;   // MAX_HOURS in server.mjs, minus a second for rounding
+const fitsPaid = left => hours() < 8 && left > limit() && left < 8 * 3600;      // a supporter could send this one whole
+const offer = on => { for (const o of document.querySelectorAll('.offer')) o.hidden = !on; };
 let phase = '';                  // which panel is open: '' (the drop zone), work, up, ready, over, bad, cut
 let made = null;                 // the file made here, sent instead of the original: { blob, removed, duration, left, peaks, overAt }
 let scan = null;                 // what the last pass learned about the original, for the cut editor
 let cuts = [], making = null;    // parts to leave out, as [start, end] in seconds; the pass that is running
+const overTag = () => T.overTag.replace('{h}', hours());
 const stopMaking = () => { making?.abort(); making = null; drop.classList.remove('up'); };
 const uploadedText = () => { const q = made && phase === '' ? gone(made.removed, 'quiet') : 0; return q >= 1 ? T.uploadedQuiet.replace('{s}', span(q)) : T.uploaded; };
 const size = b => (b / 1048576 < 10 ? (b / 1048576).toFixed(1) : Math.round(b / 1048576)) + ' MB';
@@ -934,15 +948,16 @@ function panel(p) {
   if (p && p !== 'cut') {
     const big = file.size > MAX, warn = p === 'over' || p === 'bad', full = size(file.size), m = p === 'work' ? null : made;
     $('#pTag').hidden = !warn && p !== 'ready'; $('#pTag').classList.toggle('warn', warn);
-    $('#pTag').textContent = p === 'over' ? T.overTag : p === 'bad' ? T.badTag : T.uploadedTag;
+    $('#pTag').textContent = p === 'over' ? overTag() : p === 'bad' ? T.badTag : T.uploadedTag;
     $('#pTitle').textContent = { work: big ? T.prepTitle : T.readTitle, over: T.overTitle, bad: T.badTitle }[p] || (big ? T.smaller.replace('{a}', full).replace('{b}', size(m.blob.size)) : T.cutsSaved);
     $('#pText').textContent = (p === 'work' ? (big ? T.prepText : T.readText) : p === 'over' ? T.overText : p === 'bad' ? T.badText : p === 'up' ? T.upText : T.readyText)
-      .replace('{f}', file.name).replace('{a}', full).replace('{s}', m ? span(gone(m.removed, 'quiet')) : '').replace('{x}', m ? span(Math.max(60, Math.ceil((m.left - LIMIT) / 60) * 60)) : '');
+      .replace('{f}', file.name).replace('{a}', full).replace('{s}', m ? span(gone(m.removed, 'quiet')) : '').replace('{x}', m ? span(Math.max(60, Math.ceil((m.left - limit()) / 60) * 60)) : '').replaceAll('{h}', hours());
+    offer(p === 'over' && fitsPaid(m.left)); $('#pFirst').textContent = T.firstHours.replace('{h}', hours());
     $('#pWave').hidden = $('#pKeys').hidden = p === 'bad'; $('#pBar').hidden = p !== 'work' && p !== 'up';
     $('#pPriv').hidden = p !== 'work'; $('#pPrivT').textContent = big && !cuts.length ? T.prepNothing : T.prepPrivate; $('#pWhat').hidden = p !== 'ready'; $('#pCut').hidden = p !== 'ready' && p !== 'up';
     $('#pFirst').hidden = p !== 'over'; $('#pOther').hidden = p !== 'bad';
     $('#pCancel').dataset.tip = p === 'work' ? T.cancel : T.remove; $('#pCancel').setAttribute('aria-label', $('#pCancel').dataset.tip);
-    if (m) { paint($('#pWave'), 72, 0, m.duration, m); facts('#pFacts', [[T.recording, clock(m.duration)], [T.quietGone, clock(gone(m.removed, 'quiet'))], cuts.length && [T.youRemoved, clock(gone(m.removed, 'cut'))], [T.leftOver, clock(m.left)], p === 'over' && [T.limit, clock(3 * 3600)]]); }
+    if (m) { paint($('#pWave'), 72, 0, m.duration, m); facts('#pFacts', [[T.recording, clock(m.duration)], [T.quietGone, clock(gone(m.removed, 'quiet'))], cuts.length && [T.youRemoved, clock(gone(m.removed, 'cut'))], [T.leftOver, clock(m.left)], p === 'over' && [T.limit, clock(hours() * 3600)]]); }
     if (p === 'work') paint($('#pWave'), 72, 0, 72, { peaks: [], removed: [] });
     if (p === 'bad') facts('#pFacts', [[T.badTry1, T.badEasy], [T.badTry2, T.badAny]]);
   }
@@ -964,11 +979,11 @@ async function make(keep = true) {
     facts('#pFacts', [[T.quietGone, clock(gone(s.removed, 'quiet'))], keep && [T.sizeSoFar, size(s.bytes)]]);
   };
   let r;
-  try { r = await (await tools()).shrink(file, { cuts, limit: LIMIT, onProgress, signal: ctl.signal }); }
+  try { r = await (await tools()).shrink(file, { cuts, limit: limit(), onProgress, signal: ctl.signal }); }
   catch (e) { if (!ctl.signal.aborted) console.warn('shrink:', e); r = null; }
   if (ctl.signal.aborted) return false;
   making = null; if (!up || up.id) onbeforeunload = null;
-  if (plain && (!r || r.left < 0.2 || (!r.removed.length && r.left <= LIMIT))) {
+  if (plain && (!r || r.left < 0.2 || (!r.removed.length && r.left <= limit()))) {
     if (r) scan ??= { peaks: r.peaks, duration: r.duration, removed: [] };
     made = null; upload(); return true;
   }
@@ -979,17 +994,17 @@ async function make(keep = true) {
   scan ??= { peaks: r.peaks, duration: r.duration, removed: r.removed.filter(g => g.kind === 'quiet') };
   if (!keep) { if (up?.id) status(uploadedText()); return true; }
   made = r;
-  if (r.left > LIMIT) { panel('over'); status(T.overTag); } else { if (!plain) panel('up'); upload(); }
+  if (r.left > limit()) { panel('over'); status(overTag()); } else { if (!plain) panel('up'); upload(); }
   return true;
 }
 $('#pCancel').onclick = () => {
   if (phase === 'work' && up) { stopMaking(); panel(''); status(up.id ? uploadedText() : T.uploadingBtn); }   // only reading for the editor: the chosen file stays
   else { forget(); reset(); }
 };
-$('#pFirst').onclick = () => {   // the file already stops at 3 hours; the rest counts as cut
+$('#pFirst').onclick = () => {   // the file already stops at the limit; the rest counts as cut
   const end = made.overAt;
   made.removed = [...made.removed.filter(g => g.start < end).map(g => ({ ...g, end: Math.min(g.end, end) })), { start: end, end: made.duration, kind: 'cut' }];
-  cuts = [...cuts.filter(c => c[0] < end).map(c => [c[0], Math.min(c[1], end)]), [end, made.duration]]; made.left = LIMIT;
+  cuts = [...cuts.filter(c => c[0] < end).map(c => [c[0], Math.min(c[1], end)]), [end, made.duration]]; made.left = limit();
   panel('up'); upload();
 };
 
@@ -1029,7 +1044,15 @@ function drawCutter() {
   const mine = ed.cuts.reduce((n, c) => n + c[1] - c[0], 0);
   const both = scan.removed.reduce((n, g) => n + ed.cuts.reduce((m, c) => m + Math.max(0, Math.min(c[1], g.end) - Math.max(c[0], g.start)), 0), 0);
   const left = Math.max(0, D - mine - gone(scan.removed, 'quiet') + both);
-  facts('#cFacts', [[T.youRemoved, clock(mine)], [T.leftOver, clock(left)]]);
+  // How much is still to cut, against the limit, and the size the new file will have
+  const max = limit(), over = left - max, asIs = !made && !ed.cuts.length;
+  $('#cNeed').hidden = D - gone(scan.removed, 'quiet') <= max; $('#cNeed').classList.toggle('fits', over <= 0);
+  $('#cNeedT').textContent = (over > 0 ? T.needCut : T.needFits).replace('{x}', span(over > 0 ? Math.ceil(over / 60) * 60 : Math.floor(-over))).replace('{h}', hours());
+  $('#cNeed .bar').style.setProperty('--p', Math.min(1, max / Math.max(left, 1)));
+  offer(fitsPaid(left));
+  const bytes = asIs ? file.size : left * (made ? made.blob.size / Math.max(1, Math.min(made.left, max)) : 3000);   // 3000: 24 kbps
+  facts('#cFacts', [[T.youRemoved, clock(mine)], [T.leftOver, T.outOf.replace('{a}', clock(left)).replace('{b}', clock(hours() * 3600))],
+    [asIs ? T.sizeNow : T.sizeAbout, T.outOf.replace('{a}', size(bytes)).replace('{b}', '100 MB')]]);
   $('#cSave').disabled = left < 1 || JSON.stringify(ed.cuts) === JSON.stringify(cuts);
 }
 const markPart = (a, b) => { hush(); ed.sel = [Math.max(0, Math.min(a, b)), Math.min(scan.duration, Math.max(a, b))]; drawCutter(); };
@@ -1127,7 +1150,11 @@ $('#liveSetup').onsubmit = async e => {
 
 // ---- modal ----
 const modal = $('#modal');
-function openModal(title) { $('#mTitle').textContent = title; showKey(); modal.showModal(); }
+function openModal(title, pay = false) {   // pay: opened from "send it whole", so only the donation and the key are shown
+  modal.classList.toggle('pay', pay); $('#mTitle').textContent = title; $('#mBody').textContent = pay ? T.payBody : T.modalBody;
+  showKey(); modal.showModal();
+}
+for (const b of document.querySelectorAll('.offer .btn')) b.onclick = () => { hush(); openModal(T.payTitle, true); };
 $('#about').onclick = () => openModal(T.aboutTitle);
 modal.onclick = e => { if (e.target === modal || e.target.closest('[data-close]')) modal.close(); };
 function showKey() {
@@ -1139,7 +1166,13 @@ $('#claim').onsubmit = async e => {
   e.preventDefault();
   const res = await fetch('/api/claim', { method: 'POST', body: JSON.stringify({ email: $('#email').value }) });
   const r = await res.json();
-  if (r.key) { localStorage.setItem('apiKey', r.key); showKey(); liveMsg(); }
+  if (r.key) {
+    localStorage.setItem('apiKey', r.key); showKey(); liveMsg();
+    if (phase === 'over' || (phase === 'cut' && ed.back === 'over')) {   // the recording was too long until now: carry on with it, keeping any cuts
+      if (ed) { cuts = ed.cuts; ed = null; }
+      modal.close(); make();
+    }
+  }
   else $('#keyMsg').textContent = res.status === 404 ? T.keyNone : tr(r.error);
 };
 
