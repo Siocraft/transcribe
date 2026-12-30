@@ -84,6 +84,33 @@ for (const [lang, L] of Object.entries(LOCALES)) {
       await pressed('summary');
     });
 
+    test('two voices: who said what in every view, and a name replaces the number', async ({ page, context }) => {
+      test.skip(REAL && L.speech === 'es', 'the two-voice recording is in English');
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await transcribe(page, L, 'two.m4a', 'en');
+      const who = n => T.speaker.replace('{n}', n), names = page.locator('#segs .who b');
+      const copied = async () => { await page.click('#copy'); return page.evaluate(() => navigator.clipboard.readText()); };
+      await expect(names.nth(0)).toHaveText(who(1));
+      await expect(names.nth(1)).toHaveText(who(2));
+      expect(await copied()).toContain('[00:00] ' + who(1) + ': ');
+
+      await tidied(page, L);
+      await page.click('#view [data-v="paras"]');
+      await expect(names.nth(1)).toHaveText(who(2));
+      page.once('dialog', d => d.accept('Ana'));
+      await page.locator('#segs .who button').nth(1).click();
+      await expect(names.nth(1)).toHaveText('Ana');
+      expect(await copied()).toMatch(/\n\nAna: \S/);
+
+      await page.click('#view [data-v="summary"]');
+      await expect(page.locator('#segs .hint')).toHaveText(T.summaryNote);
+      await expect(page.locator('#segs')).not.toContainText(/\[S\d/);
+      if (!REAL) await expect(page.locator('#segs .li')).toHaveText('Ana sends the report');
+      await page.reload();                                                           // the name is kept with the transcript
+      await page.click('#view [data-v="stamps"]');
+      await expect(names.nth(1)).toHaveText('Ana');
+    });
+
     test('remove a chosen file', async ({ page, request }) => {
       await choose(page, L);
       const id = await page.evaluate(() => up.id);

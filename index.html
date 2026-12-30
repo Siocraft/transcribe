@@ -169,6 +169,9 @@ code{font-size:13px;background:#F1F0EC;padding:6px 8px;border-radius:6px;overflo
 .mark{min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;color:#3F3F46}
 #cList{list-style:none;margin:0;padding:0}
 #cList li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;border-top:1px solid #E8E6FC;font-size:14px}
+#segs .who{display:flex;align-items:center;gap:2px;min-height:32px;margin:-4px 0 0;font-size:14px;color:var(--w)}
+.who .icon{width:32px;height:32px;color:#5C5B66}
+.who .icon::after{right:auto;left:calc(100% + 4px);bottom:auto;top:4px}
 #segs .gap{align-items:center;font-size:13px;color:#5C5B66}
 #segs .gap i{flex:0 0 56px;height:2px;border-radius:1px;background:#D97706}
 #segs .gap.cut i{background:#5C5B66}
@@ -486,19 +489,23 @@ const meta = it => `${langName(it.language)}, ${hour(it.at)}, ${clock(it.duratio
 let view = localStorage.getItem('view') || 'stamps';
 // Paragraphs: a new one starts after a pause of 2 s, or at a sentence end once the paragraph is long enough.
 const paras = it => {
-  if (it.paragraphs) return it.paragraphs;   // the tidied version, when the server made one
+  if (it.paragraphs) return it.paragraphs.map((text, i) => ({ text, speaker: it.paragraphSpeakers?.[i] }));   // the tidied version, when the server made one
   // No tidied version (older transcript, or the cleanup is still running): at least undo Whisper's habit of starting
   // every short segment with a capital, and drop words stuttered twice in a row. Same rules as calm()/unstutter() in server.mjs.
-  const out = []; let cur = '', prev;
+  const out = []; let cur = '', prev; const push = () => out.push({ text: cur, speaker: prev.speaker });
   for (const s of it.segments) {
-    if (cur && (s.start - prev.end > 2 || (cur.length > 400 && /[.?!…]$/.test(cur)))) { out.push(cur); cur = ''; }
+    if (cur && (s.speaker !== prev.speaker || s.start - prev.end > 2 || (cur.length > 400 && /[.?!…]$/.test(cur)))) { push(); cur = ''; }
     const mid = cur && !/[.?!…]$/.test(cur) && !/^(\p{Lu}{2}|I\b)/u.test(s.text);
     cur += (cur ? ' ' : '') + (mid ? s.text[0].toLowerCase() + s.text.slice(1) : s.text); prev = s;
   }
-  if (cur) out.push(cur);
-  return out.map(p => p.replace(/(?<![\p{L}\p{N}])(\p{L}+)(?:[\s,]+\1)+(?![\p{L}\p{N}])/giu, '$1'));
+  if (cur) push();
+  return out.map(p => ({ ...p, text: p.text.replace(/(?<![\p{L}\p{N}])(\p{L}+)(?:[\s,]+\1)+(?![\p{L}\p{N}])/giu, '$1') }));
 };
-const plain = it => view === 'summary' ? (it.summary || '').replace(/^## (.*)$/gm, '\n$1:').trim() : view === 'paras' ? paras(it).join('\n\n') : it.segments.map(s => `[${clock(s.start)}] ${s.text}`).join('\n');
+// Speakers are numbers until someone names them. Names stay in this browser, with the transcript.
+const who = (it, n) => it.names?.[n] || T.speaker.replace('{n}', n);
+const named = (it, text) => text.replace(/\[S(\d+)\]/g, (m, n) => who(it, n));   // the summary's marks
+const says = (it, s) => (s.speaker ? who(it, s.speaker) + ': ' : '') + s.text;
+const plain = it => view === 'summary' ? named(it, it.summary || '').replace(/^## (.*)$/gm, '\n$1:').trim() : view === 'paras' ? paras(it).map(p => says(it, p)).join('\n\n') : it.segments.map(s => `[${clock(s.start)}] ${says(it, s)}`).join('\n');
 
 // ---- library: this browser only ----
 let items = JSON.parse(localStorage.getItem('transcripts') || '[]'), current = items[0]?.id, file = null, lang = 'auto', busy = false, fresh = null;
@@ -521,6 +528,19 @@ function renderLib() {
   }
   if (!lib.children.length) lib.append(el('div', { className: 'day' }, T.emptyLib));
 }
+function whoRow(it, n) {
+  const b = el('button', { className: 'icon', onclick: () => {
+    const name = prompt(T.renameAsk, it.names?.[n] || '');
+    if (name === null) return;   // cancelled; an empty name goes back to the number
+    const top = $('#segs').scrollTop;
+    it.names = { ...it.names, [n]: name.trim().slice(0, 60) }; save(); renderDoc(); $('#segs').scrollTop = top;
+  } });
+  b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>';
+  b.dataset.tip = T.rename; b.setAttribute('aria-label', `${T.rename}: ${who(it, n)}`);
+  const row = el('span', { className: 'who' }, el('b', {}, who(it, n)), b);
+  row.style.setProperty('--w', ['#3730A3', '#B45309', '#0F766E', '#BE185D', '#1D4ED8', '#4D7C0F'][(n - 1) % 6]);
+  return row;
+}
 function renderDoc() {
   const it = items.find(x => x.id === current);
   $('#doc').hidden = !it;
@@ -529,7 +549,7 @@ function renderDoc() {
   $('#docMeta').textContent = `${langName(it.language)}, ${day(it.at)}, ${hour(it.at)}` + (it.gaps ? `. ${T.origTimes}` : '') + (it.polish ? ` · ${T.polishing}` : '');
   for (const b of $('#view').children) b.setAttribute('aria-pressed', b.dataset.v === view);
   if (view === 'summary') {
-    const lines = (it.summary || '').replace(/\*\*/g, '').split('\n').map(l => l.trim()).filter(Boolean);
+    const lines = named(it, it.summary || '').replace(/\*\*/g, '').split('\n').map(l => l.trim()).filter(Boolean);
     if (!it.summary && it.polish) {   // being written: a live waveform, the label, and the shape of what is coming
       const eq = el('span', { className: 'eq' }, ...[1, 2, 3, 4, 5].map(() => el('i')));
       const bar = (w, cls = '') => { const b = el('p', { className: 'sk ' + cls }); b.style.width = w; return b; };
@@ -544,8 +564,10 @@ function renderDoc() {
   }
   const gaps = [...(it.gaps || [])], gapRow = g => el('div', { className: 'gap ' + g.kind }, el('i'),
     (g.kind === 'cut' ? T.gapCut.replace('{a}', clock(g.start)).replace('{b}', clock(g.end)) : T.gapQuiet).replace('{n}', span(g.end - g.start)));
+  let last;   // the name shows where the speaker changes, not on every line
   $('#segs').replaceChildren(...(view === 'paras' ? paras(it) : it.segments).flatMap((s, i) => {
-    const d = view === 'paras' ? el('p', {}, s) : el('div', {}, el('time', {}, clock(s.start)), el('span', {}, s.text));
+    const name = s.speaker && s.speaker !== last ? [whoRow(it, last = s.speaker)] : [];
+    const d = view === 'paras' ? el('p', {}, ...name, s.text) : el('div', {}, el('time', {}, clock(s.start)), el('span', {}, ...name, s.text));
     if (i < 16) { d.className = 'in'; d.style.setProperty('--i', i); }   // only the first screenful staggers; a 3-hour transcript must not start 3,000 animations
     const before = [];
     while (view !== 'paras' && gaps.length && gaps[0].start < s.start) before.push(gapRow(gaps.shift()));
@@ -634,7 +656,7 @@ async function start() {
   const { id } = up, name = file.name, edit = made && { removed: made.removed, duration: made.duration };
   bar(null); status(T.working);
   let res, r = {};
-  try { res = await fetch(`/api/jobs/${id}/start?language=${lang}&polish=1&summary=1`, { method: 'POST' }); r = await res.json(); } catch { return fail(0, {}); }
+  try { res = await fetch(`/api/jobs/${id}/start?language=${lang}&polish=1&summary=1&speakers=1`, { method: 'POST' }); r = await res.json(); } catch { return fail(0, {}); }
   if (res.status === 404) return upload(true);   // it waited over 10 minutes and the server deleted it: send it again, then start
   if (!res.ok) return fail(res.status, r);
   if (!busy) return void fetch('/api/jobs/' + id, { method: 'DELETE' });   // cancelled while the start request was in flight
@@ -713,7 +735,7 @@ async function follow(id, name, edit) {
     r.duration = Math.round(edit.duration);
   }
   const gaps = edit?.removed.filter(g => g.kind === 'cut' || g.end - g.start >= 60);   // short pauses are not worth a line
-  if (r.status === 'done') items.unshift({ id, name, at: Date.now(), language: r.language, duration: r.duration, gaps, segments: r.segments, paragraphs: r.paragraphs, summary: r.summary, polish: tidying || undefined });
+  if (r.status === 'done') items.unshift({ id, name, at: Date.now(), language: r.language, duration: r.duration, gaps, segments: r.segments, paragraphs: r.paragraphs, paragraphSpeakers: r.paragraphSpeakers, summary: r.summary, polish: tidying || undefined });
   if (tidying) setTimeout(tidy, 3000, id);
   localStorage.removeItem('pending');
   if (active !== id) return;   // cancelled while the last request was in flight
@@ -730,7 +752,7 @@ async function tidy(id) {
   try { r = await (await fetch('/api/jobs/' + id)).json(); } catch { return setTimeout(tidy, 6000, id); }
   const more = r.polish === 'queued' || r.polish === 'running';
   const news = (r.paragraphs && !it.paragraphs) || (r.summary && !it.summary) || !more;
-  if (r.paragraphs) it.paragraphs = r.paragraphs;      // paragraphs land first, the summary a little after
+  if (r.paragraphs) { it.paragraphs = r.paragraphs; it.paragraphSpeakers = r.paragraphSpeakers; }      // paragraphs land first, the summary a little after
   if (r.summary) it.summary = r.summary;
   if (!more) {                                         // done, failed, or the server no longer has it: stop waiting either way
     delete it.polish;

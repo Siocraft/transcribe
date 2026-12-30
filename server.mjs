@@ -4,6 +4,7 @@
 //     an upload that is never started is deleted after 10 minutes (HOLD_TTL)
 //   - transcripts: in memory only, dropped RESULT_TTL after the job ends (see the sweep at the bottom)
 //   - readable paragraphs (optional, ?polish=1): made by a second local model through Ollama on 127.0.0.1, same lifetime as the transcript
+//   - speakers (optional, ?speakers=1): numbers on the lines, same lifetime as the transcript. No voice print is kept or compared between files
 //   - data/stats.json: totals per day (users, jobs, audio minutes). Counts only; see count() for how users are counted without IPs
 //   - data/donors.json: sha256(donor email) -> API key. No plain emails, no IPs, no request logs.
 import http from 'node:http';
@@ -36,6 +37,11 @@ const OLLAMA = env.OLLAMA_URL || 'http://127.0.0.1:11434';   // local only: tran
 // Set POLISH_MODEL to an empty string to switch both off; SUMMARY_MODEL can name a different model for the summary.
 const POLISH_MODEL = env.POLISH_MODEL ?? 'gemma3:12b';
 const SUMMARY_MODEL = env.SUMMARY_MODEL || POLISH_MODEL;
+// Who speaks when: sherpa-onnx, on this machine's CPU (setup in README.md). Without these three files ?speakers=1 does nothing.
+const SPEAKERS_DIR = env.SPEAKERS_DIR || path.join(os.homedir(), 'Library/Application Support/transcribe/speakers');
+const DIARIZER = path.join(SPEAKERS_DIR, 'bin/sherpa-onnx-offline-speaker-diarization');
+const VOICE_MODELS = ['segmentation.onnx', 'embedding.onnx'].map(f => path.join(SPEAKERS_DIR, f));
+const HAS_SPEAKERS = [DIARIZER, ...VOICE_MODELS].every(f => fs.existsSync(f));
 const TMP = env.TMP_DIR || path.join(os.tmpdir(), 'transcribe-uploads');
 
 const MAX_BYTES = 100 * 1024 * 1024;   // Cloudflare's free-plan upload ceiling
@@ -139,9 +145,9 @@ export function padding(now = Date.now(), max = PAD) {
 const CHILD_ENV = { ...env, HF_HUB_OFFLINE: '1', PYTHONUNBUFFERED: '1', PATH: `${path.dirname(FFMPEG)}:${env.PATH || '/usr/bin:/bin'}` };
 const run = (cmd, args, timeout, onOutput, job) => new Promise((resolve, reject) => {
   const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout, env: CHILD_ENV });
-  if (job) job.proc = p;   // so a cancelled job can be stopped mid-run
+  if (job) (job.procs ??= []).push(p);   // so a cancelled job can be stopped mid-run
   let err = '';
-  p.stdout.on('data', d => onOutput?.(String(d)));   // read and dropped: transcript text is never logged
+  p.stdout.on('data', d => onOutput?.(String(d), true));   // read and dropped: transcript text is never logged
   p.stderr.on('data', d => { err = (err + d).slice(-1500); onOutput?.(String(d)); });
   p.on('error', reject);
   p.on('close', code => (code === 0 ? resolve() : reject(new Error(err.trim() || `exit ${code}`))));
@@ -162,7 +168,71 @@ const FAST = (env.WHISPER_ARGS ?? '').split(' ').filter(Boolean);
 // mlx-whisper writes its scores with Python's json, which emits NaN and Infinity (a silent stretch has no score).
 // Those are not JSON. Strings are matched first and left alone, so the same words inside the transcript stay as spoken.
 export const parseEngineJson = raw => JSON.parse(raw.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, m => (m[0] === '"' ? m : 'null')));
+// ---- speakers: which voice says which line ----------------------------------
+// The diarizer prints "1.583 -- 3.406 speaker_00". On long recordings it also hears a few speakers that are not there,
+// mostly small ones, so a voice with under 2% of the talking is dropped and its lines go to whoever is nearest.
+// ponytail: a real person who says almost nothing in a long meeting is dropped with them. Ask for the head count if that hurts.
+export function parseTurns(out, min = 0.02) {
+  const turns = [...out.matchAll(/([\d.]+) -- ([\d.]+) (speaker_\d+)/g)].map(m => ({ start: Number(m[1]), end: Number(m[2]), who: m[3] }));
+  const talk = {}; let all = 0;
+  for (const t of turns) { talk[t.who] = (talk[t.who] || 0) + t.end - t.start; all += t.end - t.start; }
+  return turns.filter(t => talk[t.who] >= min * all);
+}
+// One whisper.cpp line can run for 30 seconds and hold both sides of a conversation, so it is cut into sentences that can
+// go to different people. Tokens hold raw bytes (half an emoji, say), hence latin1 in and utf8 out. If the pieces do not
+// add up to the line's own text, the line stays whole.
+const utf8 = s => Buffer.from(s, 'latin1').toString('utf8');
+export function sentences(line) {
+  const out = []; let cur = null;
+  for (const t of line.tokens || []) {
+    if (/^\[_/.test(t.text)) continue;   // [_BEG_], [_TT_150]: not speech
+    if (cur && t.text.startsWith(' ') && /[.?!…]["”»)]*$/.test(utf8(cur.text))) { out.push(cur); cur = null; }
+    cur ??= { start: t.offsets.from / 1000, text: '' };
+    cur.text += t.text; cur.end = t.offsets.to / 1000;
+  }
+  if (cur) out.push(cur);
+  return out.map(s => s.text).join('') === line.text ? out.map(s => ({ ...s, text: utf8(s.text).trim() })).filter(s => s.text) : [];
+}
+// Labels lines 1, 2, 3 in the order people first speak, and splits a line where the speaker changes. One voice: no labels.
+export function bySpeaker(segments, turns) {
+  const plain = segments.map(({ sentences, ...s }) => s);
+  const who = s => {
+    const over = {}; let best, gap = Infinity;
+    for (const t of turns) {
+      const o = Math.min(s.end, t.end) - Math.max(s.start, t.start);
+      if (o > 0) over[t.who] = (over[t.who] || 0) + o;
+      if (-o < gap) { gap = -o; best = t.who; }   // nobody heard in this line: the nearest voice
+    }
+    return Object.keys(over).sort((a, b) => over[b] - over[a])[0] ?? best;
+  };
+  const ids = new Map(), out = [];
+  segments.forEach((seg, i) => {
+    let last;
+    for (const s of seg.sentences?.length ? seg.sentences : [plain[i]]) {
+      const w = who(s);
+      if (!ids.has(w)) ids.set(w, ids.size + 1);
+      if (last?.speaker === ids.get(w)) { last.text += ' ' + s.text; last.end = s.end; }
+      else out.push(last = { start: last ? s.start : seg.start, end: s.end, text: s.text, speaker: ids.get(w) });
+    }
+    last.end = Math.max(last.end, seg.end);
+  });
+  return ids.size > 1 ? out : plain;
+}
+// Consecutive lines of one person. Without speakers, everything is one turn.
+export const turnsOf = segments => segments.reduce((out, s) => {
+  if (out.length && out.at(-1).speaker === s.speaker) out.at(-1).segments.push(s); else out.push({ speaker: s.speaker, segments: [s] });
+  return out;
+}, []);
+// Settings measured on 8 labelled recordings (meetings, debates, interviews): 94% of the talking went to the right person.
+// The 0.5 window shift is several times faster than the default 0.1; threshold 0.6 invented speakers, 0.9 merged real ones.
+async function diarize(wav, job) {
+  let out = '';
+  await run(DIARIZER, ['--segmentation.pyannote-window-shift-ratio=0.5', '--clustering.cluster-threshold=0.7', '--segmentation.num-threads=4', '--embedding.num-threads=4',
+    `--segmentation.pyannote-model=${VOICE_MODELS[0]}`, `--embedding.model=${VOICE_MODELS[1]}`, wav], 30 * 60e3, (s, stdout) => { if (stdout) out += s; }, job);
+  return parseTurns(out);
+}
 async function transcribe(job) {
+  let voices;
   const wav = job.file + '.wav', out = job.file + '-out';   // no dot: mlx-whisper cuts the output name at the last one
   try {
     if (!jobs.has(job.id)) throw new Error('cancelled');
@@ -176,13 +246,15 @@ async function transcribe(job) {
     Object.assign(job, { seconds, started: Date.now(), progress: 0 });
     const fail = e => { console.error('whisper:', e.message); throw new Error('transcription failed'); };
     const secs = t => t.split(':').reduce((n, x) => n * 60 + Number(x), 0);   // "01:02:03.500" -> seconds
+    // Alongside Whisper: this one uses the CPU, Whisper the GPU, and it finishes first. If it fails, the transcript just has no speakers.
+    voices = job.speakers && diarize(wav, job).catch(e => { if (jobs.has(job.id)) console.error('speakers:', e.message); return []; });
     if (USE_MLX) {
       // progress: each printed line is "[start --> end] text"; the end time against the audio length
       await run(MLX, [wav, '--model', MLX_MODEL, '--output-format', 'json', '--output-dir', path.dirname(out), '--output-name', path.basename(out),
         '--verbose', 'True', ...(job.language === 'auto' ? [] : ['--language', job.language])], 90 * 60e3,
         s => { for (const m of s.matchAll(/-->\s*([\d:.]+)\]/g)) job.progress = Math.min(secs(m[1]) / seconds, 0.99); }, job).catch(fail);
     } else {
-      await run(WHISPER, ['-m', MODEL, '-f', wav, '-l', job.language, '-oj', '-of', out, '-np', '-pp', '-t', '8', ...FAST], 90 * 60e3,
+      await run(WHISPER, ['-m', MODEL, '-f', wav, '-l', job.language, job.speakers ? '-ojf' : '-oj', '-of', out, '-np', '-pp', '-t', '8', ...FAST], 90 * 60e3,
         s => {   // two sources: the 5% reports, and each finished segment's end time; whichever is further along
           for (const m of s.matchAll(/progress =\s*(\d+)%/g)) job.progress = Math.max(job.progress, Math.min(Number(m[1]) / 100, 0.99));
           for (const m of s.matchAll(/-->\s*([\d:.]+)\]/g)) job.progress = Math.max(job.progress, Math.min(secs(m[1]) / seconds, 0.99));
@@ -190,12 +262,14 @@ async function transcribe(job) {
     }
     // learn this machine's speed from every finished job, so the first estimate of the next one is close
     rate = 0.7 * rate + 0.3 * Math.max((Date.now() - job.started) / 1000 - LOAD, 0.1) / seconds;
-    const j = parseEngineJson(fs.readFileSync(out + '.json', 'utf8'));
-    const segments = (USE_MLX ? j.segments.map(s => ({ start: s.start, end: s.end, text: s.text.trim() }))
-      : j.transcription.map(s => ({ start: s.offsets.from / 1000, end: s.offsets.to / 1000, text: s.text.trim() })))
+    const j = parseEngineJson(fs.readFileSync(out + '.json', USE_MLX ? 'utf8' : 'latin1'));
+    let segments = (USE_MLX ? j.segments.map(s => ({ start: s.start, end: s.end, text: s.text.trim() }))
+      : j.transcription.map(s => ({ start: s.offsets.from / 1000, end: s.offsets.to / 1000, text: utf8(s.text).trim(), ...(voices && { sentences: sentences(s) }) })))
       .filter(s => s.text);
+    if (voices) segments = bySpeaker(segments, await voices);
     return { language: j.language || j.result?.language || job.language, duration: Math.round(seconds), segments, text: segments.map(s => s.text).join('\n') };
   } finally {
+    if (voices) { job.procs.forEach(c => c.kill()); await voices; }   // Whisper failed first: do not leave the other one running
     for (const f of [job.file, wav, out + '.json']) fs.rmSync(f, { force: true });   // the audio never outlives its job
   }
 }
@@ -219,7 +293,7 @@ export const unstutter = t => t.replace(/(?<![\p{L}\p{N}])(\p{L}+)(?:[\s,]+\1)+(
 // sentence, the next one starts lower case (an acronym, or English "I", keeps its capital).
 export const calm = segments => segments.map((s, i) => {
   const prev = segments[i - 1]?.text.trim();
-  return !prev || /[.?!…]$/.test(prev) || /^(\p{Lu}{2}|I\b)/u.test(s.text) ? s : { ...s, text: s.text[0].toLowerCase() + s.text.slice(1) };
+  return !prev || segments[i - 1].speaker !== s.speaker || /[.?!…]$/.test(prev) || /^(\p{Lu}{2}|I\b)/u.test(s.text) ? s : { ...s, text: s.text[0].toLowerCase() + s.text.slice(1) };
 });
 export function chunks(segments, max = 1200) {
   const out = []; let cur = '';
@@ -287,7 +361,7 @@ async function tidy(raw) {
 // A summary is new text written by the model, so unlike the paragraphs it cannot be checked word for word. The page says so.
 // Its sections depend on the recording: a meeting gets decisions and action items, a voice note may get only key points.
 const SUMMARY_PROMPT = `You write a professional summary of a speech transcript. It may be a meeting, a call, an interview, a lecture or a voice note; work out which from the content.
-Write the whole summary, section titles included, in {language}. Use only what is said: never invent names, roles, dates, numbers, tasks or decisions. The transcript has no speaker labels, so name a person only when the transcript does; otherwise say "the speaker".
+Write the whole summary, section titles included, in {language}. Use only what is said: never invent names, roles, dates, numbers, tasks or decisions. {speakers}
 
 Format:
 - Begin with two or three plain sentences (no title, no bullets) saying what the recording is about and how it ends.
@@ -301,7 +375,10 @@ Format:
   - Dates and numbers: deadlines, amounts and figures mentioned.
 - If the recording is something else (a tutorial, a story, a lecture), use the sections that fit it instead, such as steps or main ideas.
 No preamble, no closing remarks, no bold text. Output only the summary.`;
-const NOTES_PROMPT = `These are notes from one part of a longer speech transcript, or the transcript part itself. List what matters as short lines starting with "- ", in {language}: main points, who said or will do what, decisions, open questions, and every date and number. Use only what is said; name a person only when the text does. Output only the list.`;
+// With labels the summary says [S1], [S2]: a fixed mark, whatever the language, that the page swaps for the name shown there.
+const NO_LABELS = 'The transcript has no speaker labels, so name a person only when the transcript does; otherwise say "the speaker".';
+const LABELS = 'Each line starts with a label for who is speaking: [S1], [S2] and so on. Say who said, decided or will do each thing by writing that label exactly as it is, brackets included. Never swap a label for a name: a name in the transcript is usually the person being spoken to or about.';
+const NOTES_PROMPT = `These are notes from one part of a longer speech transcript, or the transcript part itself. List what matters as short lines starting with "- ", in {language}: main points, who said or will do what, decisions, open questions, and every date and number. Use only what is said; name a person only when the text does. {speakers} Output only the list.`;
 // Models are loose with the format (a title as "People:" instead of "## People", bold marks). One shape goes out.
 export const tidySummary = text => text.replace(/\*\*/g, '').split('\n').map(l => l.trim())
   .map(l => (/^#+\s*\S/.test(l) ? '## ' + l.replace(/^#+\s*/, '').replace(/:$/, '') : /^[^-•*].{1,48}:$/.test(l) ? '## ' + l.slice(0, -1) : l.replace(/^[•*]\s+/, '- ')))
@@ -310,7 +387,7 @@ export const tidySummary = text => text.replace(/\*\*/g, '').split('\n').map(l =
 export function parts(text, max = 6000) {
   const out = [];
   for (let rest = text; rest; ) {
-    const sp = Math.max(rest.lastIndexOf('\n', max), rest.lastIndexOf(' ', max));
+    const nl = rest.lastIndexOf('\n', max), sp = nl > max / 2 ? nl : rest.lastIndexOf(' ', max);   // at a line end when one is near, so a line keeps its speaker
     const cut = rest.length <= max ? rest.length : sp > 0 ? sp : max;   // no space to cut at: cut hard
     out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();
   }
@@ -319,8 +396,9 @@ export function parts(text, max = 6000) {
 async function summarize(job) {
   let language = 'the same language as the transcript';
   try { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(job.result.language) || language; } catch {}   // "es" -> "Spanish"
-  const say = prompt => prompt.replace('{language}', language);
-  let text = chunks(job.result.segments, 6000).join('\n');
+  const turns = turnsOf(job.result.segments), labelled = turns.length > 1;
+  const say = prompt => prompt.replace('{language}', language).replace('{speakers}', labelled ? LABELS : prompt === SUMMARY_PROMPT ? NO_LABELS : '');
+  let text = labelled ? turns.flatMap(t => chunks(t.segments).map(c => `[S${t.speaker}] ${c}`)).join('\n') : chunks(job.result.segments, 6000).join('\n');
   // Long recording: notes per part, then notes of the notes, until what is left fits in one call.
   while (text.length > 6000) {
     if (!jobs.has(job.id)) return undefined;
@@ -335,10 +413,13 @@ async function polish(job) {
   // The summary is written at the same time as the paragraphs, not after them, and each shows up as soon as it is ready.
   const summary = p.summary && summarize(job).then(t => { p.summaryText = t; }, e => console.error('summary:', e.message));
   try {
-    const cs = p.paras ? chunks(job.result.segments) : [];
-    const plain = chunks(calm(job.result.segments));   // same cuts (only case differs): what is shown where the model's version is rejected
-    const out = await pool(cs, async (raw, n) => {
+    // Each person's turn is tidied on its own, so a paragraph never holds two people.
+    const turns = turnsOf(job.result.segments), cut = segs => turnsOf(segs).flatMap((t, turn) => chunks(t.segments).map(raw => ({ raw, turn })));
+    const cs = p.paras ? cut(job.result.segments) : [];
+    const plain = cut(calm(job.result.segments));   // same cuts (only case differs): what is shown where the model's version is rejected
+    const out = await pool(cs, async ({ raw }, n) => {
       if (!jobs.has(job.id)) return [raw];   // deleted or cancelled meanwhile: stop asking the model
+      if (turns.length > 1 && raw.length < 120) { p.progress = ++done / cs.length; return [unstutter(plain[n].raw)]; }   // "Yes, exactly.": nothing to tidy, and a meeting has hundreds
       let ps = await tidy(raw), ok = ps ? raw.length : 0;
       if (!ps) {   // a word changed somewhere: try the two halves on their own, and keep Whisper's text for whichever still fails
         const cut = raw.indexOf(' ', raw.length >> 1);
@@ -346,7 +427,7 @@ async function polish(job) {
         for (const [from, to] of cut < 0 ? [[0, raw.length]] : [[0, cut], [cut + 1, raw.length]]) {
           const half = raw.slice(from, to), h = cut < 0 ? null : await tidy(half);
           if (h) ok += half.length;
-          ps = joinParas([ps, h || [unstutter(plain[n].slice(from, to))]]);
+          ps = joinParas([ps, h || [unstutter(plain[n].raw.slice(from, to))]]);
         }
       }
       total += raw.length; kept += ok;
@@ -354,7 +435,11 @@ async function polish(job) {
       return ps;
     });
     if (!jobs.has(job.id)) return;
-    if (p.paras) p.paragraphs = reflow(joinParas(out));   // available to the page right away, while the summary is written
+    if (p.paras) {
+      const said = turns.map((t, i) => reflow(joinParas(out.filter((_, n) => cs[n].turn === i))));
+      if (turns.length > 1) p.paragraphSpeakers = said.flatMap((ps, i) => ps.map(() => turns[i].speaker));
+      p.paragraphs = said.flat();
+    }   // available to the page right away, while the summary is written
     await summary;
     p.status = 'done';
     console.log(`polish done ${Math.round((Date.now() - t0) / 1000)}s` + (total ? `, model text kept for ${Math.round(100 * kept / total)}%` : ''));
@@ -444,7 +529,8 @@ const view = j => ({ id: j.id, status: j.status,
   ...(j.status === 'queued' && { position: queue.indexOf(j) + (running ? 1 : 0) }),
   ...(j.status === 'processing' && j.started != null && { progress: j.progress, eta: eta(j) }),
   ...(j.status === 'error' && { error: j.error }), ...j.result,
-  ...(j.status === 'done' && j.polish && { polish: j.polish.status, polishProgress: j.polish.progress, ...(j.polish.paragraphs && { paragraphs: j.polish.paragraphs }), ...(j.polish.summaryText && { summary: j.polish.summaryText }) }) });
+  ...(j.status === 'done' && j.polish && { polish: j.polish.status, polishProgress: j.polish.progress, ...(j.polish.paragraphs && { paragraphs: j.polish.paragraphs, paragraphSpeakers: j.polish.paragraphSpeakers }), ...(j.polish.summaryText && { summary: j.polish.summaryText }) }) });
+const wantsSpeakers = url => HAS_SPEAKERS && url.searchParams.has('speakers');
 const wantsPolish = url => {
   const paras = url.searchParams.has('polish'), summary = url.searchParams.has('summary');
   return POLISH_MODEL && (paras || summary) ? { status: 'queued', progress: 0, paras, summary } : undefined;
@@ -510,7 +596,7 @@ export function createServer() {
         const rate = { 'X-RateLimit-Limit': lim.limit, 'X-RateLimit-Remaining': lim.remaining };
         if (!lim.ok) return send(res, 429, { error: `limit of ${lim.limit} transcriptions per hour reached`, retryAfter: lim.retryAfter },
           'application/json', { ...rate, 'Retry-After': lim.retryAfter });
-        const job = { id: crypto.randomUUID(), status: hold ? 'uploaded' : 'queued', language, donor: !!key, owner, where: place(req), polish: wantsPolish(url) };
+        const job = { id: crypto.randomUUID(), status: hold ? 'uploaded' : 'queued', language, donor: !!key, owner, where: place(req), polish: wantsPolish(url), speakers: wantsSpeakers(url) };
         job.file = path.join(TMP, job.id);
         let n = 0;
         uploading++;
@@ -548,7 +634,7 @@ export function createServer() {
         const rate = { 'X-RateLimit-Limit': lim.limit, 'X-RateLimit-Remaining': lim.remaining };
         if (!lim.ok) return send(res, 429, { error: `limit of ${lim.limit} transcriptions per hour reached`, retryAfter: lim.retryAfter },
           'application/json', { ...rate, 'Retry-After': lim.retryAfter });
-        Object.assign(j, { status: 'queued', language, polish: wantsPolish(url) || j.polish });
+        Object.assign(j, { status: 'queued', language, polish: wantsPolish(url) || j.polish, speakers: wantsSpeakers(url) || j.speakers });
         enqueue(queue, j);
         count('jobs', 1, j.owner); if (j.donor) count('donorJobs');
         const body = view(j);
@@ -581,7 +667,7 @@ export function createServer() {
         const i = queue.indexOf(j);
         if (i >= 0) queue.splice(i, 1);
         if (i >= 0 || j.status === 'uploaded') fs.rmSync(j.file, { force: true });
-        if (running === j) j.proc?.kill();     // cancelled mid-run: stop working on it now; transcribe()'s finally deletes the audio
+        if (running === j) j.procs?.forEach(c => c.kill());     // cancelled mid-run: stop working on it now; transcribe()'s finally deletes the audio
         return send(res, 200, { ok: true });
       }
 

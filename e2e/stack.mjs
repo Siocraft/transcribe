@@ -18,6 +18,10 @@ if (!process.env.FFMPEG_BIN && !fs.existsSync('/opt/homebrew/bin/ffmpeg')) proce
 
 if (!process.env.E2E_REAL) {
   Object.assign(process.env, { ENGINE: '', WHISPER_ARGS: '', WHISPER_BIN: path.join(here, 'fake-whisper.mjs'), OLLAMA_URL: `http://127.0.0.1:${MODEL_PORT}` });
+  process.env.SPEAKERS_DIR = path.join(dir, 'speakers');
+  fs.mkdirSync(path.join(dir, 'speakers/bin'), { recursive: true });
+  fs.symlinkSync(path.join(here, 'fake-speakers.mjs'), path.join(dir, 'speakers/bin/sherpa-onnx-offline-speaker-diarization'));
+  for (const f of ['segmentation.onnx', 'embedding.onnx']) fs.writeFileSync(path.join(dir, 'speakers', f), '');
   // Stand-in for Ollama's /api/chat. Cleanup: the same words, punctuated. Notes and summary: fixed text in the transcript's language.
   http.createServer((req, res) => {
     let body = '';
@@ -28,6 +32,7 @@ if (!process.env.E2E_REAL) {
       const es = /\b(esta|una|prueba|servicio|español)\b/i.test(user);
       const content = system.startsWith('You fix the punctuation') ? user[0].toUpperCase() + user.slice(1) + (/[.?!]$/.test(user) ? '' : '.')
         : system.startsWith('List the key points') ? (es ? '- Nota de prueba' : '- Test note')
+        : user.includes('[S2]') ? '[S1] tests the service.\n\n## Action items\n- [S2] sends the report'
         : es ? 'Resumen de prueba en dos frases. Trata de una prueba del servicio.\n\n- Primer punto clave\n- Segundo punto clave'
           : 'Stand-in summary in two sentences. It is about a test of the service.\n\n- First key point\n- Second key point';
       res.writeHead(200, { 'Content-Type': 'application/json' });

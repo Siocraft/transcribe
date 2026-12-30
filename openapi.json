@@ -53,6 +53,14 @@
             }
           },
           {
+            "name": "speakers",
+            "in": "query",
+            "description": "Add `speakers=1` to find out who says what. When more than one voice is heard, each segment gets a `speaker` number (1 is whoever speaks first) and a segment is split where the speaker changes. With `polish=1`, `paragraphSpeakers` gives the speaker of each paragraph; with `summary=1`, the summary refers to people as `[S1]`, `[S2]`. Voices are told apart by sound, so mistakes are possible, mostly when people talk over each other.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "summary",
             "in": "query",
             "description": "Add `summary=1` to also get a short summary written by a local language model once the job is `done`. Poll until `polish` is `done` or `failed`, then read `summary`. It is generated text and can contain mistakes.",
@@ -311,6 +319,14 @@
             }
           },
           {
+            "name": "speakers",
+            "in": "query",
+            "description": "Add `speakers=1` to find out who says what. When more than one voice is heard, each segment gets a `speaker` number (1 is whoever speaks first) and a segment is split where the speaker changes. With `polish=1`, `paragraphSpeakers` gives the speaker of each paragraph; with `summary=1`, the summary refers to people as `[S1]`, `[S2]`. Voices are told apart by sound, so mistakes are possible, mostly when people talk over each other.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "summary",
             "in": "query",
             "description": "Add `summary=1` to also get a short summary written by a local language model once the job is `done`. Poll until `polish` is `done` or `failed`, then read `summary`. It is generated text and can contain mistakes.",
@@ -420,6 +436,10 @@
                 },
                 "text": {
                   "type": "string"
+                },
+                "speaker": {
+                  "type": "integer",
+                  "description": "Only with speakers=1, and only when more than one voice is heard."
                 }
               }
             }
@@ -448,6 +468,13 @@
               "type": "string"
             },
             "description": "Readable paragraphs, once polish is done."
+          },
+          "paragraphSpeakers": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "The speaker of each paragraph, in the same order. Only with speakers=1, and only when more than one voice is heard."
           },
           "summary": {
             "type": "string",

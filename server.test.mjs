@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'transcribe-test-'));
 Object.assign(process.env, { DONORS_FILE: path.join(dir, 'donors.json'), TMP_DIR: path.join(dir, 'up'), BMC_WEBHOOK_SECRET: 's3cret', STATS_FILE: path.join(dir, 'stats.json'), ADMIN_KEY: 'adm1n' });
-const { limiter, verifySig, enqueue, grant, claim, revoke, buildPages, createServer, eta, sameWords, tidySummary, unstutter, calm, chunks, joinParas, reflow, count, pool, parts, parseEngineJson, presence, padding } = await import('./server.mjs');
+const { limiter, verifySig, enqueue, grant, claim, revoke, buildPages, createServer, eta, sameWords, tidySummary, unstutter, calm, chunks, joinParas, reflow, count, pool, parts, parseEngineJson, presence, padding, parseTurns, sentences, bySpeaker, turnsOf } = await import('./server.mjs');
 
 // rate limiter: 3 per hour, then blocked, then free again once the window slides
 const take = limiter(3, 1000);
@@ -66,6 +66,23 @@ assert.deepEqual(reflow(['no sentence end here at all'], 5), ['no sentence end h
 assert.deepEqual(await pool([30, 10, 20], async (ms, i) => { await new Promise(r => setTimeout(r, ms)); return i; }, 2), [0, 1, 2]);   // parallel, but results stay in order
 assert.deepEqual(parts('aaaa bbbb cccc', 9), ['aaaa bbbb', 'cccc']);       // cut at a space, nothing lost
 assert.deepEqual(parts('x'.repeat(25), 10).map(s => s.length), [10, 10, 5]);   // even with no space to cut at
+
+assert.deepEqual(parts('S1 aa bb\nS2 cc dd', 12), ['S1 aa bb', 'S2 cc dd']);   // at a line end when one is near
+
+// speakers: phantom voices go, a line is split where the speaker changes, and one voice means no labels
+const turns = parseTurns('Started\n0.031 -- 5.000 speaker_03\n5.100 -- 9.000 speaker_00\n9.000 -- 9.100 speaker_07\n10.0 -- 60.0 speaker_03\n');
+assert.deepEqual(turns.map(t => t.who), ['speaker_03', 'speaker_00', 'speaker_03']);
+const tok = (text, from, to) => ({ text: Buffer.from(text).toString('latin1'), offsets: { from: from * 1000, to: to * 1000 } });
+const line = tokens => ({ text: tokens.filter(t => !t.text.startsWith('[_')).map(t => t.text).join(''), tokens });
+const talk = line([tok('[_BEG_]', 0, 0), tok(' ¿Cuesta', 0, 1), tok(' 3.', 1, 2), tok('5?', 2, 4), tok(' Sí', 5.2, 6), tok('.', 6, 6), tok(' Está', 6, 7), tok(' bien.', 7, 8)]);
+assert.deepEqual(sentences(talk).map(s => [s.start, s.end, s.text]), [[0, 4, '¿Cuesta 3.5?'], [5.2, 6, 'Sí.'], [6, 8, 'Está bien.']]);   // 3.5 is not a sentence end
+assert.deepEqual(sentences({ ...talk, text: 'something else' }), []);                        // pieces that do not add up: the line stays whole
+const seg = { start: 0, end: 8.5, text: '¿Cuesta 3.5? Sí. Está bien.', sentences: sentences(talk) };
+assert.deepEqual(bySpeaker([seg, { start: 9.5, end: 9.9, text: 'Ya.' }], turns), [{ start: 0, end: 4, text: '¿Cuesta 3.5?', speaker: 1 },
+  { start: 5.2, end: 8.5, text: 'Sí. Está bien.', speaker: 2 }, { start: 9.5, end: 9.9, text: 'Ya.', speaker: 1 }]);   // nobody heard at 9.5: the nearest voice
+for (const t of [[], turns.slice(0, 1)]) assert.deepEqual(bySpeaker([seg], t), [{ start: 0, end: 8.5, text: seg.text }]);
+assert.deepEqual(turnsOf([{ speaker: 1 }, { speaker: 1 }, { speaker: 2 }, { speaker: 1 }]).map(t => [t.speaker, t.segments.length]), [[1, 2], [2, 1], [1, 1]]);
+assert.equal(turnsOf([{ text: 'a' }, { text: 'b' }]).length, 1);
 
 // usage: the same caller counts once a day, a new day starts a new count, and no caller id reaches the file
 const d1 = new Date('2026-01-01T10:00:00Z'), d2 = new Date('2026-01-02T10:00:00Z');

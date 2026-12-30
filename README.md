@@ -21,6 +21,7 @@ The whole server is one file, [`server.mjs`](server.mjs), with no dependencies. 
 | The transcript | Server memory, never disk | One hour after the job ends, or immediately when the page fetches it and sends `DELETE` | the sweep at the bottom, `DELETE /api/jobs/{id}` |
 | Readable paragraphs | Made by a second local model (Gemma via Ollama on `127.0.0.1`), held in server memory with the transcript | Same as the transcript | `polish()`; `sameWords()` rejects any output that changes a word |
 | Summary | Written by the same local model; new text, so it is labelled as AI-written | Same as the transcript | `summarize()` |
+| Who said what | Speaker numbers on the lines, worked out on the same machine by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Voices are only compared within one file: no voice print is saved. Names you type stay in your browser | Same as the transcript | `diarize()`, `bySpeaker()` |
 | Usage totals | `data/stats.json`: per day, how many callers, files and audio minutes. No IPs: callers are counted through a hash salted with a random value that is only in memory and changes daily | Kept | `count()` |
 | Your IP address | Server memory, for the hourly limit | One hour | `limiter()` |
 | Who is on the site | Server memory: your IP and the location Cloudflare reports for it (country, and city, postal code and approximate coordinates when Cloudflare sends them), to count open pages for the "here now" number and let the owner see where visitors are | 40 seconds after your page last asked | `presence()` |
@@ -60,6 +61,18 @@ node --env-file=.env server.mjs      # http://127.0.0.1:3015
 node server.test.mjs                 # checks (see Tests below for the end-to-end suite)
 ```
 
+Speaker labels are optional too. They need sherpa-onnx and two small models (about 80 MB in all); without them transcripts simply have no speakers:
+
+```sh
+D=~/Library/Application\ Support/transcribe/speakers; R=https://github.com/k2-fsa/sherpa-onnx/releases/download
+mkdir -p "$D"
+curl -L $R/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared-no-tts.tar.bz2 | tar xj -C "$D" --strip-components 1
+curl -L $R/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 | tar xjO sherpa-onnx-pyannote-segmentation-3-0/model.onnx > "$D/segmentation.onnx"
+curl -L -o "$D/embedding.onnx" $R/speaker-recongition-models/nemo_en_titanet_small.onnx
+```
+
+The models are pyannote segmentation 3.0 (MIT) and NVIDIA TitaNet small (CC BY 4.0). On eight labelled recordings of 3 minutes, with 1 to 5 people, 94% of the time one person was talking it was given to the right one. Expect less when people talk over each other, and extra speakers in long meetings recorded with one microphone.
+
 Paths, port, public URL and links are environment variables listed in `.env.example` and at the top of `server.mjs`. `com.santi.transcribe.plist` is the LaunchAgent I use to keep it running. The server listens on `127.0.0.1` only and trusts `CF-Connecting-IP`, so put it behind a Cloudflare tunnel or change `ip()` for your proxy.
 
 Page copy and the SEO landing pages live in `pages.json`; `index.html` is the single template.
@@ -69,13 +82,13 @@ Page copy and the SEO landing pages live in `pages.json`; `index.html` is the si
 ```sh
 npm install && npx playwright install chromium   # once; Playwright is the only dependency and only the tests use it
 npm test          # server logic: limits, keys, the no-changed-words guard, usage counts
-npm run e2e       # 41 browser and API flows in English and Spanish, about 30 seconds
+npm run e2e       # 60 browser and API flows in English and Spanish, about a minute
 npm run e2e:real  # the same flows against the real Whisper and Gemma on this machine, about 2 minutes
 ```
 
-The end-to-end tests start their own server on port 3115 with temporary data, so they never touch a running service. By default Whisper and the language model are replaced by stand-ins (`e2e/fake-whisper.mjs` and a stub in `e2e/stack.mjs`), which keeps the run fast and lets it run on GitHub; ffmpeg is real in both modes. `E2E_LOGS=1` shows the server's log, and a failing test leaves a screenshot and a trace in `test-results/`.
+The end-to-end tests start their own server on port 3115 with temporary data, so they never touch a running service. By default Whisper and the language model are replaced by stand-ins (`e2e/fake-whisper.mjs`, `e2e/fake-speakers.mjs` and a stub in `e2e/stack.mjs`), which keeps the run fast and lets it run on GitHub; ffmpeg is real in both modes. `E2E_LOGS=1` shows the server's log, and a failing test leaves a screenshot and a trace in `test-results/`.
 
-What they cover, each in both languages: choosing a file through to a transcript that survives a reload; the three views with copy and download; removing a file; cancelling a running transcription; reloading mid-job; error and rate-limit messages; the library; supporter keys from webhook to claim; every landing page, the language switch, the docs, sitemap and robots; phone width; and that the page makes no request to any other website.
+What they cover, each in both languages: choosing a file through to a transcript that survives a reload; the three views with copy and download; who said what, and naming a speaker; removing a file; cancelling a running transcription; reloading mid-job; error and rate-limit messages; the library; supporter keys from webhook to claim; every landing page, the language switch, the docs, sitemap and robots; phone width; and that the page makes no request to any other website.
 
 ## License
 

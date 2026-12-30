@@ -33,6 +33,16 @@ for (const [lang, L] of Object.entries(LOCALES)) {
   });
 }
 
+test('speakers on request: numbers on segments and paragraphs, none for a single voice', async ({ request }) => {
+  const ended = j => j.status === 'error' || (j.status === 'done' && !['queued', 'running'].includes(j.polish));
+  const job = async (query, file) => waitJob(request, (await (await post(request, '?language=en' + query, audio(file))).json()).id, ended);
+  const two = await job('&speakers=1&polish=1', 'two.m4a');
+  expect([...new Set(two.segments.map(s => s.speaker))]).toEqual([1, 2]);
+  expect(two.paragraphSpeakers).toHaveLength(two.paragraphs.length);
+  expect(new Set(two.paragraphSpeakers)).toEqual(new Set([1, 2]));
+  for (const j of [await job('&speakers=1', 'en.m4a'), await job('', 'two.m4a')]) expect(j.segments.some(s => 'speaker' in s)).toBe(false);
+});
+
 test('upload now, start later', async ({ request }) => {
   const first = await (await post(request, '?hold=1', audio('en.m4a'))).json();
   expect(first.status).toBe('uploaded');
