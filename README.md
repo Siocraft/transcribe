@@ -1,5 +1,7 @@
 # Transcribe
 
+[![tests](https://github.com/Siocraft/transcribe/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Siocraft/transcribe/actions/workflows/test.yml)
+
 Free audio transcription at **[transcribe.santisiordia.com](https://transcribe.santisiordia.com)**. Upload a recording, get the text back with timestamps. It runs [Whisper](https://github.com/ggml-org/whisper.cpp) large-v3-turbo on a Mac at my home, so there is no bill per minute and nothing to sell.
 
 - No account, no API key, no cookies, no analytics, no third-party requests.
@@ -100,6 +102,8 @@ npm test          # server logic: limits, keys, the no-changed-words guard, usag
 npm run e2e       # 74 browser and API flows in English and Spanish, about a minute
 npm run e2e:real  # the same flows against the real Whisper and Gemma on this machine, about 2 minutes
 ```
+
+GitHub runs the first two on every push. To also run them before `main` is pushed, and stop the push if they fail, turn the hook on once per clone: `git config core.hooksPath .githooks`.
 
 The end-to-end tests start their own server on port 3115 (or `E2E_PORT`, so `--shard` parts can run side by side) with temporary data, so they never touch a running service. By default Whisper and the language model are replaced by stand-ins (`e2e/fake-whisper.mjs`, `e2e/fake-whisper-server.mjs`, `e2e/fake-speakers.mjs` and a stub in `e2e/stack.mjs`), which keeps the run fast and lets it run on GitHub; ffmpeg is real in both modes. `E2E_LOGS=1` shows the server's log, and a failing test leaves a screenshot and a trace in `test-results/`.
 

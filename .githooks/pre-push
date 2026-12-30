@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the tests before main is pushed; a failure stops the push. Turn on once per clone: git config core.hooksPath .githooks
+# It tests the files in the folder, not the commit; GitHub tests the commit. Skip it with git push --no-verify.
+while read -r _ _ remote_ref _; do
+  [ "$remote_ref" = refs/heads/main ] && main=1
+done
+[ -z "$main" ] && exit 0
+npm test </dev/null && npm run e2e </dev/null || { echo 'Tests failed: main was not pushed.' >&2; exit 1; }
