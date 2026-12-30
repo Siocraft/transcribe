@@ -1,6 +1,6 @@
 # Transcribe
 
-[![tests](https://github.com/SantiagoSiordia/transcribe/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/SantiagoSiordia/transcribe/actions/workflows/test.yml)
+[![tests](https://github.com/Siocraft/transcribe/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Siocraft/transcribe/actions/workflows/test.yml)
 
 Free audio transcription at **[transcribe.santisiordia.com](https://transcribe.santisiordia.com)**. Upload a recording, get the text back with timestamps. It runs [Whisper](https://github.com/ggml-org/whisper.cpp) large-v3-turbo on a Mac at my home, so there is no bill per minute and nothing to sell.
 
@@ -36,6 +36,8 @@ The whole server is one file, [`server.mjs`](server.mjs), with no dependencies. 
 | Your IP address | Server memory, for the hourly limit | One hour | `limiter()` |
 | Who is on the site | Server memory: your IP and the location Cloudflare reports for it (country, and city, postal code and approximate coordinates when Cloudflare sends them), to count open pages for the "here now" number and let the owner see where visitors are | 40 seconds after your page last asked | `presence()` |
 | Donor email | Only as a SHA-256 hash, next to the key | When a donation is refunded | `grant()`, `revoke()` |
+| Donor email, when they ask for their key | Passed to [Resend](https://resend.com), which sends the email; not kept or logged here | Resend's own retention applies | `mailKey()` |
+| Names and jargon you send as `prompt` (API) | Server memory, with the job | Same as the transcript | `options()` |
 | Your library | Your browser's `localStorage` | When you delete it | `index.html` |
 
 The only log line per job is its status, the audio length and `free` or `donor`. The site is served through a Cloudflare tunnel.
@@ -45,9 +47,12 @@ The only log line per job is its status, the audio length and `free` or `donor`.
 ```sh
 curl --data-binary @recording.mp3 'https://transcribe.santisiordia.com/api/transcribe?language=auto'
 # {"id":"…","status":"queued","position":0}
-curl https://transcribe.santisiordia.com/api/jobs/ID
+curl 'https://transcribe.santisiordia.com/api/jobs/ID?wait=30'        # answers when it is done, or after 30 seconds
 # {"status":"done","language":"en","duration":372,"segments":[{"start":0,"end":2.7,"text":"…"}],"text":"…"}
+curl 'https://transcribe.santisiordia.com/api/jobs/ID?format=srt'     # or vtt, txt
 ```
+
+Complete scripts, every option and the list of error codes are at [/docs](https://transcribe.santisiordia.com/docs).
 
 | | Without a key | Supporter key |
 |---|---|---|
@@ -55,7 +60,7 @@ curl https://transcribe.santisiordia.com/api/jobs/ID
 | File | 100 MB, 3 hours | 100 MB, 8 hours |
 | Queue | normal | goes first |
 
-A donation on Buy Me a Coffee creates a key automatically (webhook → `POST /api/bmc-webhook`). Claim it in the About and API dialog or with `POST /api/claim {"email": "…"}`, then send `Authorization: Bearer <key>`.
+A donation on Buy Me a Coffee creates a key automatically (webhook → `POST /api/bmc-webhook`). Ask for it in the About and API dialog or with `POST /api/claim {"email": "…"}`: it is sent to that email, and the answer never says whether there was a donation. Then send `Authorization: Bearer <key>`.
 
 ## Run your own
 
@@ -83,6 +88,8 @@ curl -L -o "$D/embedding.onnx" $R/speaker-recongition-models/nemo_en_titanet_sma
 
 The models are pyannote segmentation 3.0 (MIT) and NVIDIA TitaNet small (CC BY 4.0). On eight labelled recordings of 3 minutes, with 1 to 5 people, 94% of the time one person was talking it was given to the right one. Expect less when people talk over each other, and extra speakers in long meetings recorded with one microphone.
 
+Supporter keys are emailed through Resend: set `RESEND_API_KEY` and `MAIL_FROM` in `.env`, or nobody can claim one.
+
 Paths, port, public URL and links are environment variables listed in `.env.example` and at the top of `server.mjs`. `com.santi.transcribe.plist` is the LaunchAgent I use to keep it running. The server listens on `127.0.0.1` only and trusts `CF-Connecting-IP`, so put it behind a Cloudflare tunnel or change `ip()` for your proxy.
 
 Page copy and the SEO landing pages live in `pages.json`; `index.html` is the single template.
@@ -92,13 +99,13 @@ Page copy and the SEO landing pages live in `pages.json`; `index.html` is the si
 ```sh
 npm install && npx playwright install chromium   # once; Playwright is the only dependency and only the tests use it
 npm test          # server logic: limits, keys, the no-changed-words guard, usage counts
-npm run e2e       # 67 browser and API flows in English and Spanish, about a minute
+npm run e2e       # 74 browser and API flows in English and Spanish, about a minute
 npm run e2e:real  # the same flows against the real Whisper and Gemma on this machine, about 2 minutes
 ```
 
 GitHub runs the first two on every push. To also run them before `main` is pushed, and stop the push if they fail, turn the hook on once per clone: `git config core.hooksPath .githooks`.
 
-The end-to-end tests start their own server on port 3115 with temporary data, so they never touch a running service. By default Whisper and the language model are replaced by stand-ins (`e2e/fake-whisper.mjs`, `e2e/fake-whisper-server.mjs`, `e2e/fake-speakers.mjs` and a stub in `e2e/stack.mjs`), which keeps the run fast and lets it run on GitHub; ffmpeg is real in both modes. `E2E_LOGS=1` shows the server's log, and a failing test leaves a screenshot and a trace in `test-results/`.
+The end-to-end tests start their own server on port 3115 (or `E2E_PORT`, so `--shard` parts can run side by side) with temporary data, so they never touch a running service. By default Whisper and the language model are replaced by stand-ins (`e2e/fake-whisper.mjs`, `e2e/fake-whisper-server.mjs`, `e2e/fake-speakers.mjs` and a stub in `e2e/stack.mjs`), which keeps the run fast and lets it run on GitHub; ffmpeg is real in both modes. `E2E_LOGS=1` shows the server's log, and a failing test leaves a screenshot and a trace in `test-results/`.
 
 What they cover, each in both languages: choosing a file through to a transcript that survives a reload; the three views with copy and download; who said what, and naming a speaker; removing a file; cancelling a running transcription; reloading mid-job; error and rate-limit messages; the library; supporter keys from webhook to claim; every landing page, the language switch, the docs, sitemap and robots; phone width; and that the page makes no request to any other website.
 

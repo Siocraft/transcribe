@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Transcribe API",
-    "version": "1.0.0",
-    "description": "Free audio transcription with a local Whisper model. No API key is needed.\n\n**How it works:** upload the audio, get a job id, poll the job until it is `done`.\n\n```\ncurl --data-binary @recording.mp3 'https://transcribe.santisiordia.com/api/transcribe?language=auto'\ncurl https://transcribe.santisiordia.com/api/jobs/JOB_ID\n```\n\n**Limits**\n\n| | Without a key | With a supporter key |\n|---|---|---|\n| Transcriptions per hour | 3 per IP address | 30 |\n| File size and length | 100 MB, 3 hours | 100 MB, 8 hours |\n| Queue | normal | goes first |\n\nSupporter keys are created automatically after a donation on Buy Me a Coffee: claim yours with `POST /api/claim` or from the About and API dialog on the site.\n\n**Privacy:** the audio is deleted as soon as its job ends, and results are dropped one hour after the job finishes (or as soon as you `DELETE` the job). The project is open source: https://github.com/SantiagoSiordia/transcribe\n\n**From a browser:** the transcription endpoints send CORS headers, so a page on any site can call them directly."
+    "version": "1.1.0",
+    "description": "Free audio transcription with a local Whisper model. No API key is needed.\n\n**How it works:** upload the audio, get a job id, ask for the job until it is `done`. With `wait=30` the server holds each request until the job finishes or 30 seconds pass, so there is no need to poll quickly.\n\n## Quickstart\n\nEach script uploads a file, waits, and saves subtitles.\n\n**curl** (needs `jq`)\n\n```bash\nAPI=https://transcribe.santisiordia.com\nID=$(curl -sS --fail-with-body --data-binary @recording.mp3 \"$API/api/transcribe?language=auto\" | jq -r .id)\nwhile :; do\n  STATUS=$(curl -sS --fail-with-body \"$API/api/jobs/$ID?wait=30\" | jq -r .status)\n  case \"$STATUS\" in done) break;; queued|processing) ;; *) echo \"failed: $STATUS\" >&2; exit 1;; esac\ndone\ncurl -sS --fail-with-body \"$API/api/jobs/$ID?format=srt\" -o recording.srt\n```\n\n**Python** (standard library only)\n\n```python\nimport json, urllib.request\n\nAPI = \"https://transcribe.santisiordia.com\"\n\ndef call(path, data=None):\n    # Set a User-Agent: Python's default one is refused with a 403 before it reaches the API.\n    headers = {\"User-Agent\": \"my-script\", \"Content-Type\": \"application/octet-stream\"}\n    # Supporters: headers[\"Authorization\"] = \"Bearer tr_...\"\n    with urllib.request.urlopen(urllib.request.Request(API + path, data=data, headers=headers)) as r:\n        return r.read().decode()\n\nwith open(\"recording.mp3\", \"rb\") as f:\n    job = json.loads(call(\"/api/transcribe?language=auto\", f.read()))\nwhile job[\"status\"] in (\"queued\", \"processing\"):\n    job = json.loads(call(f\"/api/jobs/{job['id']}?wait=30\"))\nif job[\"status\"] == \"error\":\n    raise SystemExit(f\"{job['code']}: {job['error']}\")\nwith open(\"recording.srt\", \"w\", encoding=\"utf-8\") as f:\n    f.write(call(f\"/api/jobs/{job['id']}?format=srt\"))\nprint(job[\"text\"])\n```\n\n**JavaScript** (Node 18 or later, saved as `transcribe.mjs`)\n\n```js\nimport { readFile, writeFile } from 'node:fs/promises';\n\nconst API = 'https://transcribe.santisiordia.com';\nasync function call(path, options) {\n  const res = await fetch(API + path, options);\n  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);\n  return res;\n}\n\nlet job = await (await call('/api/transcribe?language=auto', { method: 'POST', body: await readFile('recording.mp3') })).json();\nwhile (['queued', 'processing'].includes(job.status)) job = await (await call(`/api/jobs/${job.id}?wait=30`)).json();\nif (job.status === 'error') throw new Error(`${job.code}: ${job.error}`);\nawait writeFile('recording.srt', await (await call(`/api/jobs/${job.id}?format=srt`)).text());\nconsole.log(job.text);\n```\n\n## Limits\n\n| | Without a key | With a supporter key |\n|---|---|---|\n| Transcriptions per hour | 3 per IP address | 30 |\n| File size and length | 100 MB, 3 hours | 100 MB, 8 hours |\n| Queue | normal | goes first |\n\nThe hour is a sliding window: each transcription is given back one hour after it started. `GET /api/usage` shows what is left without spending any.\n\nSupporter keys are created automatically after a donation on Buy Me a Coffee. Ask for yours with `POST /api/claim` or in the About and API dialog on the site; it is sent to the email you donated with. Send it as `Authorization: Bearer <key>`.\n\n## Recipes\n\n**Subtitles.** `GET /api/jobs/{id}?format=srt` or `format=vtt`. `format=txt` gives plain text.\n\n**Who said what.** Add `speakers=1` to the upload. Segments then have a `speaker` number, and the SRT, VTT and TXT files name `Speaker 1`, `Speaker 2` and so on.\n\n**Names and jargon.** Add `prompt=` with the words, for example `prompt=Siobhan%20Kowalczyk%2C%20Qdrant`. It makes those spellings more likely, not certain.\n\n**Files over 100 MB, or video.** Send only the audio, as small speech-quality Opus. One hour is roughly 10 to 17 MB:\n\n```bash\nffmpeg -i big.mp4 -vn -ac 1 -ar 16000 -c:a libopus -b:a 24k small.ogg\n```\n\n**Being told to slow down.** On a 429, wait the number of seconds in the `Retry-After` header and send the request again.\n\n## Errors\n\nEvery error is JSON with `error`, a sentence for people, and `code`, which does not change and is what a program should check. A job that failed has the same two fields.\n\n| Code | Status | Try again? |\n|---|---|---|\n| `rate_limited` | 429 | Yes, after `Retry-After` seconds |\n| `queue_full` | 503 | Yes, after `Retry-After` seconds |\n| `server_error` | 500 | Yes, after a pause |\n| `not_ready` | 409 | Yes: the transcript is not finished, so ask with `wait=30` |\n| `transcription_failed` | in the job, or 409 for a file | Once: upload it again |\n| `unreadable_audio`, `no_audio`, `audio_too_long` | in the job, or 409 for a file | No: change the file |\n| `file_too_large`, `body_too_large` | 413 | No: make it smaller first |\n| `empty_body`, `bad_language`, `prompt_too_long`, `bad_format`, `bad_wait`, `bad_json`, `bad_email` | 400 | No: fix the request |\n| `unknown_key` | 401 | No: check the key |\n| `already_started` | 409 | No: ask for the job instead |\n| `not_found` | 404 | No: the job never existed, was deleted, or expired. Upload it again |\n| `method_not_allowed` | 405 | No: use the method in `Allow` |\n| `mail_off` | 503 | Later: keys cannot be emailed at the moment |\n\n**Restarts.** Jobs live in memory only, so a server restart loses them, waiting ones included. If a job you just made answers 404, upload the file again.\n\n## Privacy\n\nThe audio is deleted as soon as its job ends. Results and prompts are held in memory only and dropped about one hour after the job finishes (see `expiresAt`), or as soon as you `DELETE` the job. The project is open source: https://github.com/Siocraft/transcribe\n\n**From a browser:** the transcription endpoints and `/api/usage` send CORS headers, so a page on any site can call them directly.\n\n## Changelog\n\n**1.1.0**\n- New: `format=srt|vtt|txt` and `wait` on `GET /api/jobs/{id}`, `prompt`, every Whisper language, `GET /api/usage`, `expiresAt`, `summaryError`, and a `code` on every error.\n- Changed: `POST /api/claim` emails the key instead of returning it.\n- Changed: `0` and `false` now switch `hold`, `polish`, `summary` and `speakers` off. Before, any value switched them on. `POST /api/jobs/{id}/start` changes only the options it mentions.\n- Changed: a fault on the server answers 500, not 400."
   },
   "servers": [
     {
@@ -25,13 +25,111 @@
           {
             "name": "language",
             "in": "query",
-            "description": "Spoken language. `auto` detects it.",
+            "description": "Spoken language, as a Whisper language code. `auto` detects it.",
             "schema": {
               "type": "string",
               "enum": [
                 "auto",
                 "en",
-                "es"
+                "zh",
+                "de",
+                "es",
+                "ru",
+                "ko",
+                "fr",
+                "ja",
+                "pt",
+                "tr",
+                "pl",
+                "ca",
+                "nl",
+                "ar",
+                "sv",
+                "it",
+                "id",
+                "hi",
+                "fi",
+                "vi",
+                "he",
+                "uk",
+                "el",
+                "ms",
+                "cs",
+                "ro",
+                "da",
+                "hu",
+                "ta",
+                "no",
+                "th",
+                "ur",
+                "hr",
+                "bg",
+                "lt",
+                "la",
+                "mi",
+                "ml",
+                "cy",
+                "sk",
+                "te",
+                "fa",
+                "lv",
+                "bn",
+                "sr",
+                "az",
+                "sl",
+                "kn",
+                "et",
+                "mk",
+                "br",
+                "eu",
+                "is",
+                "hy",
+                "ne",
+                "mn",
+                "bs",
+                "kk",
+                "sq",
+                "sw",
+                "gl",
+                "mr",
+                "pa",
+                "si",
+                "km",
+                "sn",
+                "yo",
+                "so",
+                "af",
+                "oc",
+                "ka",
+                "be",
+                "tg",
+                "sd",
+                "gu",
+                "am",
+                "yi",
+                "lo",
+                "uz",
+                "fo",
+                "ht",
+                "ps",
+                "tk",
+                "nn",
+                "mt",
+                "sa",
+                "lb",
+                "my",
+                "bo",
+                "tl",
+                "mg",
+                "as",
+                "tt",
+                "haw",
+                "ln",
+                "ha",
+                "ba",
+                "jw",
+                "su",
+                "yue"
               ],
               "default": "auto"
             }
@@ -39,34 +137,60 @@
           {
             "name": "hold",
             "in": "query",
-            "description": "Add `hold=1` to upload without starting. The job waits with status `uploaded` until `POST /api/jobs/{id}/start`, and is deleted after 10 minutes if never started. Each caller can have one waiting upload; a new one replaces it.",
+            "description": "Add `hold=1` to upload without starting. The job waits with status `uploaded` until `POST /api/jobs/{id}/start`, and is deleted after 10 minutes if never started. Each caller can have one waiting upload; a new one replaces it. `0` or `false` leaves it off.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "1",
+                "0"
+              ]
             }
           },
           {
             "name": "polish",
             "in": "query",
-            "description": "Add `polish=1` to also get readable paragraphs. After the job is `done`, a local language model fixes punctuation, capitalization and paragraph breaks (it cannot change words: any stretch where it does is left as Whisper wrote it). Keep polling until `polish` is `done` or `failed`, then read `paragraphs`.",
+            "description": "Add `polish=1` to also get readable paragraphs. After the job is `done`, a local language model fixes punctuation, capitalization and paragraph breaks (it cannot change words: any stretch where it does is left as Whisper wrote it). Keep polling until `polish` is `done` or `failed`, then read `paragraphs`. `0` or `false` leaves it off.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "1",
+                "0"
+              ]
             }
           },
           {
             "name": "speakers",
             "in": "query",
-            "description": "Add `speakers=1` to find out who says what. When more than one voice is heard, each segment gets a `speaker` number (1 is whoever speaks first) and a segment is split where the speaker changes. With `polish=1`, `paragraphSpeakers` gives the speaker of each paragraph; with `summary=1`, the summary refers to people as `[S1]`, `[S2]`. Voices are told apart by sound, so mistakes are possible, mostly when people talk over each other.",
+            "description": "Add `speakers=1` to find out who says what. When more than one voice is heard, each segment gets a `speaker` number (1 is whoever speaks first) and a segment is split where the speaker changes. With `polish=1`, `paragraphSpeakers` gives the speaker of each paragraph; with `summary=1`, the summary refers to people as `[S1]`, `[S2]`. Voices are told apart by sound, so mistakes are possible, mostly when people talk over each other. `0` or `false` leaves it off.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "1",
+                "0"
+              ]
             }
           },
           {
             "name": "summary",
             "in": "query",
-            "description": "Add `summary=1` to also get a short summary written by a local language model once the job is `done`. Poll until `polish` is `done` or `failed`, then read `summary`. It is generated text and can contain mistakes.",
+            "description": "Add `summary=1` to also get a summary written by a local language model once the job is `done`. Keep asking until `polish` is `done` or `failed`, then read `summary`, or `summaryError` if it could not be written. It is generated text and can contain mistakes. `0` or `false` leaves it off.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "1",
+                "0"
+              ]
             }
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "description": "Names, acronyms or jargon that are said in the recording, up to 500 characters. It makes those spellings more likely; it is a hint, not an instruction.",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "example": "Siobhan Kowalczyk, Qdrant"
           }
         ],
         "requestBody": {
@@ -87,12 +211,14 @@
               "X-RateLimit-Limit": {
                 "schema": {
                   "type": "integer"
-                }
+                },
+                "description": "Transcriptions per hour"
               },
               "X-RateLimit-Remaining": {
                 "schema": {
                   "type": "integer"
-                }
+                },
+                "description": "How many are left"
               }
             },
             "content": {
@@ -109,7 +235,7 @@
             }
           },
           "400": {
-            "description": "Empty body or unknown language",
+            "description": "`empty_body`, `bad_language` or `prompt_too_long`",
             "content": {
               "application/json": {
                 "schema": {
@@ -119,7 +245,7 @@
             }
           },
           "401": {
-            "description": "Unknown API key",
+            "description": "`unknown_key`",
             "content": {
               "application/json": {
                 "schema": {
@@ -129,7 +255,7 @@
             }
           },
           "413": {
-            "description": "File larger than 100 MB",
+            "description": "`file_too_large`: larger than 100 MB",
             "content": {
               "application/json": {
                 "schema": {
@@ -139,17 +265,55 @@
             }
           },
           "429": {
-            "description": "Hourly limit reached. `Retry-After` says how many seconds to wait.",
+            "description": "`rate_limited`: hourly limit reached.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
+            },
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Transcriptions per hour"
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "How many are left"
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait"
+              }
             }
           },
           "503": {
-            "description": "The queue is full. Try again in a few minutes.",
+            "description": "`queue_full`: try again in a few minutes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait"
+              }
+            }
+          },
+          "500": {
+            "description": "`server_error`",
             "content": {
               "application/json": {
                 "schema": {
@@ -158,7 +322,11 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Transcribe"
+        ],
+        "operationId": "createTranscription"
       }
     },
     "/api/jobs/{id}": {
@@ -174,11 +342,11 @@
         }
       ],
       "get": {
-        "summary": "Get a job's status and, when done, its transcript",
-        "description": "Poll every couple of seconds. `status` goes `queued` → `processing` → `done` or `error`.",
+        "summary": "Get a job's status and, when done, its transcript or subtitles",
+        "description": "`status` goes `queued` → `processing` → `done` or `error`. If you asked for paragraphs or a summary, `polish` appears once the job is `done` and goes `queued` → `running` → `done` or `failed`.",
         "responses": {
           "200": {
-            "description": "The job",
+            "description": "The job, or the file asked for with `format`",
             "content": {
               "application/json": {
                 "schema": {
@@ -196,13 +364,52 @@
                       "text": "Hello, this is a test."
                     }
                   ],
-                  "text": "Hello, this is a test."
+                  "text": "Hello, this is a test.",
+                  "expiresAt": "2027-01-04T18:30:00.000Z"
                 }
+              },
+              "application/x-subrip": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "1\n00:00:00,000 --> 00:00:02,720\nHello, this is a test.\n"
+              },
+              "text/vtt": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "WEBVTT\n\n00:00:00.000 --> 00:00:02.720\nHello, this is a test.\n"
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Hello, this is a test.\n"
               }
             }
           },
           "404": {
-            "description": "Unknown job, or its result was already dropped",
+            "description": "`not_found`: unknown job, or its result was already dropped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_format` or `bad_wait`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only with `format=srt`, `vtt` or `txt`: `not_ready`, or the code of the error the job ended with",
             "content": {
               "application/json": {
                 "schema": {
@@ -211,7 +418,39 @@
               }
             }
           }
-        }
+        },
+        "operationId": "getJob",
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Hold the request for up to this many seconds, until the job has finished with everything you asked for, paragraphs and summary included. With `format=srt`, `vtt` or `txt` it waits only for the transcript. If time runs out you get the job as it is: ask again.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 30,
+              "default": 0
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`srt` and `vtt` are subtitles, `txt` is plain text, one line per segment.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "srt",
+                "vtt",
+                "txt"
+              ],
+              "default": "json"
+            }
+          }
+        ]
       },
       "delete": {
         "summary": "Forget a job now",
@@ -221,7 +460,7 @@
             "description": "Forgotten"
           },
           "404": {
-            "description": "Unknown job",
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -230,13 +469,17 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Jobs"
+        ],
+        "operationId": "deleteJob"
       }
     },
     "/api/claim": {
       "post": {
-        "summary": "Get the supporter key for a donation",
-        "description": "After donating on Buy Me a Coffee, send the email you donated with. Limited to 10 attempts per hour.",
+        "summary": "Have your supporter key emailed to you",
+        "description": "After donating on Buy Me a Coffee, send the email you donated with. If there is a donation, the key goes to that inbox. The answer is the same either way, and never contains the key. Limited to 10 attempts per hour, and 3 per email address.",
         "requestBody": {
           "required": true,
           "content": {
@@ -250,6 +493,15 @@
                   "email": {
                     "type": "string",
                     "format": "email"
+                  },
+                  "lang": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es"
+                    ],
+                    "default": "en",
+                    "description": "Language of the email"
                   }
                 }
               }
@@ -257,19 +509,46 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Your key. Send it as `Authorization: Bearer <key>`.",
+          "202": {
+            "description": "Accepted. If that email made a donation, its key is on the way.",
             "content": {
               "application/json": {
                 "example": {
-                  "key": "tr_0123abcd",
-                  "perHour": 30
+                  "ok": true
                 }
               }
             }
           },
-          "404": {
-            "description": "No donation found for that email yet",
+          "400": {
+            "description": "`bad_email` or `bad_json`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait"
+              }
+            }
+          },
+          "503": {
+            "description": "`mail_off`: keys cannot be emailed at the moment",
             "content": {
               "application/json": {
                 "schema": {
@@ -278,7 +557,11 @@
               }
             }
           }
-        }
+        },
+        "operationId": "claimKey",
+        "tags": [
+          "Account"
+        ]
       }
     },
     "/api/jobs/{id}/start": {
@@ -295,7 +578,7 @@
       ],
       "post": {
         "summary": "Start an upload made with hold=1",
-        "description": "Counts against the hourly limit at this point, not at upload.",
+        "description": "Counts against the hourly limit at this point, not at upload. Options you do not mention stay as they were at upload.",
         "parameters": [
           {
             "name": "language",
@@ -305,7 +588,105 @@
               "enum": [
                 "auto",
                 "en",
-                "es"
+                "zh",
+                "de",
+                "es",
+                "ru",
+                "ko",
+                "fr",
+                "ja",
+                "pt",
+                "tr",
+                "pl",
+                "ca",
+                "nl",
+                "ar",
+                "sv",
+                "it",
+                "id",
+                "hi",
+                "fi",
+                "vi",
+                "he",
+                "uk",
+                "el",
+                "ms",
+                "cs",
+                "ro",
+                "da",
+                "hu",
+                "ta",
+                "no",
+                "th",
+                "ur",
+                "hr",
+                "bg",
+                "lt",
+                "la",
+                "mi",
+                "ml",
+                "cy",
+                "sk",
+                "te",
+                "fa",
+                "lv",
+                "bn",
+                "sr",
+                "az",
+                "sl",
+                "kn",
+                "et",
+                "mk",
+                "br",
+                "eu",
+                "is",
+                "hy",
+                "ne",
+                "mn",
+                "bs",
+                "kk",
+                "sq",
+                "sw",
+                "gl",
+                "mr",
+                "pa",
+                "si",
+                "km",
+                "sn",
+                "yo",
+                "so",
+                "af",
+                "oc",
+                "ka",
+                "be",
+                "tg",
+                "sd",
+                "gu",
+                "am",
+                "yi",
+                "lo",
+                "uz",
+                "fo",
+                "ht",
+                "ps",
+                "tk",
+                "nn",
+                "mt",
+                "sa",
+                "lb",
+                "my",
+                "bo",
+                "tl",
+                "mg",
+                "as",
+                "tt",
+                "haw",
+                "ln",
+                "ha",
+                "ba",
+                "jw",
+                "su",
+                "yue"
               ]
             },
             "description": "Overrides the language given at upload."
@@ -313,26 +694,48 @@
           {
             "name": "polish",
             "in": "query",
-            "description": "Add `polish=1` to also get readable paragraphs. After the job is `done`, a local language model fixes punctuation, capitalization and paragraph breaks (it cannot change words: any stretch where it does is left as Whisper wrote it). Keep polling until `polish` is `done` or `failed`, then read `paragraphs`.",
+            "description": "Add `polish=1` to also get readable paragraphs. After the job is `done`, a local language model fixes punctuation, capitalization and paragraph breaks (it cannot change words: any stretch where it does is left as Whisper wrote it). Keep polling until `polish` is `done` or `failed`, then read `paragraphs`. `0` or `false` leaves it off.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "1",
+                "0"
+              ]
             }
           },
           {
             "name": "speakers",
             "in": "query",
-            "description": "Add `speakers=1` to find out who says what. When more than one voice is heard, each segment gets a `speaker` number (1 is whoever speaks first) and a segment is split where the speaker changes. With `polish=1`, `paragraphSpeakers` gives the speaker of each paragraph; with `summary=1`, the summary refers to people as `[S1]`, `[S2]`. Voices are told apart by sound, so mistakes are possible, mostly when people talk over each other.",
+            "description": "Add `speakers=1` to find out who says what. When more than one voice is heard, each segment gets a `speaker` number (1 is whoever speaks first) and a segment is split where the speaker changes. With `polish=1`, `paragraphSpeakers` gives the speaker of each paragraph; with `summary=1`, the summary refers to people as `[S1]`, `[S2]`. Voices are told apart by sound, so mistakes are possible, mostly when people talk over each other. `0` or `false` leaves it off.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "1",
+                "0"
+              ]
             }
           },
           {
             "name": "summary",
             "in": "query",
-            "description": "Add `summary=1` to also get a short summary written by a local language model once the job is `done`. Poll until `polish` is `done` or `failed`, then read `summary`. It is generated text and can contain mistakes.",
+            "description": "Add `summary=1` to also get a summary written by a local language model once the job is `done`. Keep asking until `polish` is `done` or `failed`, then read `summary`, or `summaryError` if it could not be written. It is generated text and can contain mistakes. `0` or `false` leaves it off.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "1",
+                "0"
+              ]
             }
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "description": "Names, acronyms or jargon that are said in the recording, up to 500 characters. It makes those spellings more likely; it is a hint, not an instruction.",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "example": "Siobhan Kowalczyk, Qdrant"
           }
         ],
         "responses": {
@@ -344,16 +747,129 @@
                   "$ref": "#/components/schemas/Job"
                 }
               }
+            },
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Transcriptions per hour"
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "How many are left"
+              }
             }
           },
           "404": {
-            "description": "Unknown upload, or it waited more than 10 minutes"
+            "description": "`not_found`: unknown upload, or it waited more than 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Already started"
+            "description": "`already_started`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Hourly limit reached"
+            "description": "`rate_limited`: hourly limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Transcriptions per hour"
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "How many are left"
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait"
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_language` or `prompt_too_long`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Transcribe"
+        ],
+        "operationId": "startUpload"
+      }
+    },
+    "/api/usage": {
+      "get": {
+        "operationId": "getUsage",
+        "tags": [
+          "Account"
+        ],
+        "summary": "See what is left of your hourly limit",
+        "description": "Spends nothing.",
+        "security": [
+          {},
+          {
+            "supporterKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Your limit right now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                },
+                "example": {
+                  "limit": 3,
+                  "remaining": 2,
+                  "resetAt": "2027-01-04T18:30:00.000Z",
+                  "supporter": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unknown_key`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -370,9 +886,18 @@
     "schemas": {
       "Error": {
         "type": "object",
+        "required": [
+          "error",
+          "code"
+        ],
         "properties": {
           "error": {
-            "type": "string"
+            "type": "string",
+            "description": "For people. The wording can change."
+          },
+          "code": {
+            "type": "string",
+            "description": "For programs. See the table of errors above."
           },
           "retryAfter": {
             "type": "integer",
@@ -456,7 +981,7 @@
               "done",
               "failed"
             ],
-            "description": "Only when polish=1 was requested and the job is done."
+            "description": "How the paragraphs and the summary are going. Only when polish=1 or summary=1 was requested and the job is done."
           },
           "polishProgress": {
             "type": "number",
@@ -478,10 +1003,58 @@
           },
           "summary": {
             "type": "string",
-            "description": "Two or three sentences, a blank line, then key points on lines starting with `- `. Only when summary=1 was requested."
+            "description": "Two or three sentences, then sections: a title on a line starting with `## `, and its points on lines starting with `- `. Which sections there are depends on the recording. Only when summary=1 was requested."
+          },
+          "code": {
+            "type": "string",
+            "description": "Only when status is error: why, for programs."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the result, or an upload that was not started, is dropped. The server checks once a minute. Not present while queued or processing."
+          },
+          "summaryError": {
+            "type": "string",
+            "description": "Present instead of `summary` if it could not be written. The transcript and paragraphs are not affected."
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Transcriptions per hour"
+          },
+          "remaining": {
+            "type": "integer"
+          },
+          "resetAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the next used transcription is given back. Null if none is in use."
+          },
+          "supporter": {
+            "type": "boolean"
           }
         }
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Transcribe",
+      "description": "Upload audio and start jobs"
+    },
+    {
+      "name": "Jobs",
+      "description": "Follow a job, get its files, delete it"
+    },
+    {
+      "name": "Account",
+      "description": "Limits and supporter keys"
+    }
+  ]
 }

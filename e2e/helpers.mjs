@@ -48,4 +48,15 @@ export async function waitJob(request, id, until = j => j.status === 'done' || j
   return job;
 }
 export const gone = (request, id) => expect.poll(async () => (await request.get('/api/jobs/' + id)).status()).toBe(404);
+// The last email sent to an address, or null. The key is only ever there, never in an answer from the server.
+export const mailTo = async email => (await fetch(`http://127.0.0.1:${Number(process.env.E2E_PORT || 3115) + 2}/?to=` + encodeURIComponent(email.toLowerCase()))).json();
+export async function keyFor(request, email) {   // donate and claim, once per address: only three emails an hour go to each
+  if (!await mailTo(email)) {
+    const event = JSON.stringify({ type: 'donation.created', data: { supporter_email: email } });
+    await request.post('/api/bmc-webhook', { data: event, headers: { 'content-type': 'application/json', 'x-signature-sha256': sign(event) } });
+    await request.post('/api/claim', { data: { email } });
+  }
+  await expect.poll(() => mailTo(email)).not.toBeNull();
+  return /tr_[0-9a-f]{48}/.exec((await mailTo(email)).text)[0];
+}
 export const sign = raw => crypto.createHmac('sha256', 'e2e-secret').update(raw).digest('hex');   // the secret e2e/stack.mjs sets

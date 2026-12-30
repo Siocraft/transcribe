@@ -1,5 +1,5 @@
 // The public API, without a browser: what a CLI or another app would do.
-import { test, expect, REAL, LOCALES, audio, waitJob, gone } from './helpers.mjs';
+import { test, expect, REAL, LOCALES, audio, waitJob, keyFor, mailTo } from './helpers.mjs';
 
 const post = (request, query, body, headers = {}) => request.post('/api/transcribe' + query, { data: body, headers: { 'content-type': 'application/octet-stream', ...headers } });
 
@@ -104,4 +104,90 @@ test('other websites may call the transcription API, but not the key endpoints',
   expect(pre.headers()['access-control-allow-headers']).toContain('Authorization');
   expect((await request.get('/api/jobs/nope')).headers()['access-control-allow-origin']).toBe('*');
   expect((await request.fetch('/api/claim', { method: 'OPTIONS' })).headers()['access-control-allow-origin']).toBeUndefined();
+});
+
+test('subtitles and text files, with and without speakers', async ({ request }) => {
+  const { id } = await (await post(request, '?language=en&speakers=1', audio('two.m4a'))).json();
+  const early = await request.get(`/api/jobs/${id}?format=srt`);
+  if (early.status() !== 200) { expect(early.status()).toBe(409); expect((await early.json()).code).toBe('not_ready'); }
+  const get = f => request.get(`/api/jobs/${id}?wait=30&format=${f}`);
+  const srt = await get('srt');
+  expect(srt.headers()['content-type']).toBe('application/x-subrip; charset=utf-8');
+  expect(await srt.text()).toMatch(/^1\n00:00:00,\d{3} --> 00:00:\d\d,\d{3}\nSpeaker 1: \S/);
+  const vtt = await get('vtt');
+  expect(vtt.headers()['content-type']).toContain('text/vtt');
+  expect(await vtt.text()).toMatch(/^WEBVTT\n\n00:00:00\.\d{3} --> 00:00:\d\d\.\d{3}\n<v Speaker 1>\S/);
+  expect(await (await get('txt')).text()).toMatch(/^Speaker 1: [^]*\nSpeaker 2: /);
+  const bad = await get('docx');
+  expect(bad.status()).toBe(400); expect((await bad.json()).code).toBe('bad_format');
+});
+
+test('wait: one request instead of polling, for everything that was asked for', async ({ request }) => {
+  const { id } = await (await post(request, '?language=en&polish=1&summary=1', audio('en.m4a'))).json();
+  const job = await (await request.get(`/api/jobs/${id}?wait=30`)).json();
+  if (!REAL) { expect(job).toMatchObject({ status: 'done', polish: 'done' }); expect(job.summary).toBeTruthy(); expect(job.summaryError).toBeUndefined(); }
+  expect(Date.parse(job.expiresAt)).toBeGreaterThan(Date.now() + 3500e3);
+  for (const w of ['31', '-1', '1.5', 'x']) expect((await request.get(`/api/jobs/${id}?wait=${w}`)).status(), w).toBe(400);
+  const held = await (await post(request, '?hold=1', audio('en.m4a'))).json(), t = Date.now();
+  expect((await (await request.get(`/api/jobs/${held.id}?wait=1`)).json()).status).toBe('uploaded');   // time runs out: the job as it is
+  expect(Date.now() - t).toBeGreaterThan(900);
+  expect(Date.parse(held.expiresAt)).toBeLessThan(Date.now() + 601e3);
+});
+
+test('0 and false switch an option off, and /start changes only what it mentions', async ({ request }) => {
+  const a = await (await post(request, '?language=en&hold=0&polish=0&summary=false', audio('en.m4a'))).json();
+  expect(a.status).not.toBe('uploaded');
+  expect((await (await request.get(`/api/jobs/${a.id}?wait=30`)).json()).polish).toBeUndefined();
+  const b = await (await post(request, '?hold=1&polish=1&summary=1', audio('en.m4a'))).json();
+  await request.post(`/api/jobs/${b.id}/start?language=en&polish=0`);
+  const job = await waitJob(request, b.id, j => ['done', 'failed'].includes(j.polish));
+  expect(job.paragraphs).toBeUndefined();
+  expect(job.summary).toBeTruthy();
+});
+
+test('a prompt reaches the engine, more languages are accepted, and a failed summary says so', async ({ request }) => {
+  test.skip(REAL, 'needs the stand-ins');
+  const { id } = await (await post(request, `?language=fr&summary=1&polish=1&prompt=${encodeURIComponent('Zyx,\nsummary must fail')}`, audio('en.m4a'))).json();
+  const job = await (await request.get(`/api/jobs/${id}?wait=30`)).json();
+  expect(job).toMatchObject({ status: 'done', language: 'fr', polish: 'done', summaryError: expect.any(String) });
+  expect(job.text).toContain('Zyx, summary must fail');
+  expect(job.paragraphs.length).toBeGreaterThan(0);
+  expect(job.summary).toBeUndefined();
+  const long = await post(request, '?prompt=' + 'a'.repeat(501), audio('en.m4a'));
+  expect(long.status()).toBe(400); expect((await long.json()).code).toBe('prompt_too_long');
+});
+
+test('errors carry a code, in the answer and in a failed job', async ({ request }) => {
+  expect(await (await post(request, '?language=xx', 'x')).json()).toMatchObject({ code: 'bad_language', error: expect.any(String) });
+  expect(await (await post(request, '', '')).json()).toMatchObject({ code: 'empty_body' });
+  expect(await (await request.get('/api/jobs/nope')).json()).toMatchObject({ code: 'not_found' });
+  const { id } = await (await post(request, '', audio('not-audio.txt'))).json();
+  expect(await waitJob(request, id)).toMatchObject({ status: 'error', code: 'unreadable_audio' });
+  const srt = await request.get(`/api/jobs/${id}?format=srt`);
+  expect(srt.status()).toBe(409); expect((await srt.json()).code).toBe('unreadable_audio');   // not "not ready": it never will be
+});
+
+test('usage tells what is left without spending it', async ({ request }) => {
+  const usage = async (headers = {}) => (await request.get('/api/usage', { headers })).json();
+  expect(await usage()).toEqual({ limit: 3, remaining: 3, resetAt: null, supporter: false });
+  await post(request, '', audio('en.m4a'));
+  for (let i = 0; i < 2; i++) expect(await usage()).toMatchObject({ limit: 3, remaining: 2, resetAt: expect.stringMatching(/Z$/) });
+  const key = await keyFor(request, 'usage@example.com');
+  expect(await usage({ authorization: 'Bearer ' + key })).toMatchObject({ limit: 30, supporter: true });
+  expect((await request.get('/api/usage', { headers: { authorization: 'Bearer nope' } })).status()).toBe(401);
+  expect((await request.get('/api/usage')).headers()['access-control-allow-origin']).toBe('*');
+});
+
+test('claim: the same answer for everyone, and the key only by email', async ({ request }) => {
+  const key = await keyFor(request, 'claim@example.com');
+  const ask = email => request.post('/api/claim', { data: { email } });
+  const [yes, no] = [await ask('claim@example.com'), await ask('stranger@example.com')];
+  expect([yes.status(), await yes.text()]).toEqual([no.status(), await no.text()]);
+  expect(await yes.text()).not.toContain('tr_');
+  expect((await mailTo('claim@example.com')).auth).toBe('Bearer e2e-mail');
+  expect(key).toMatch(/^tr_/);
+  expect(await mailTo('stranger@example.com')).toBeNull();
+  await ask('Claim@example.com');
+  expect((await ask('claim@example.com')).status()).toBe(429);   // three emails an hour to one address, whatever its case
+  for (const bad of ['no', 'a@b.co, c@d.co', 'x <a@b.co>']) expect((await ask(bad)).status(), bad).toBe(400);
 });

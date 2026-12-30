@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test, expect, LOCALES, REAL, fx } from './helpers.mjs';
+import { test, expect, LOCALES, REAL, fx, keyFor } from './helpers.mjs';
 
 const wav = path.join(os.tmpdir(), `transcribe-mic-${process.pid}.wav`);
 const ffmpeg = process.env.FFMPEG_BIN || (fs.existsSync('/opt/homebrew/bin/ffmpeg') ? '/opt/homebrew/bin/ffmpeg' : 'ffmpeg');
@@ -15,10 +15,7 @@ test.afterAll(() => fs.rmSync(wav, { force: true }));
 
 const SAY = { en: { beta: 'The beta opens on January 14.', q: 'When did we say the beta opens?', a: 'January 14' }, es: { beta: 'Es una prueba: la beta abre el 14 de enero.', q: '¿Cuándo dijimos que abre la beta?', a: 'El 14 de enero' } };
 async function supporter(page, request) {
-  const { createHmac } = await import('node:crypto');
-  const raw = JSON.stringify({ type: 'donation.created', data: { supporter_email: 'live@example.com' } });
-  await request.post('/api/bmc-webhook', { data: raw, headers: { 'Content-Type': 'text/plain', 'x-signature-sha256': createHmac('sha256', 'e2e-secret').update(raw).digest('hex') } });
-  const { key } = await (await request.post('/api/claim', { data: { email: 'live@example.com' } })).json();
+  const key = await keyFor(request, 'live@example.com');
   await page.addInitScript(k => localStorage.setItem('apiKey', k), key);
   return key;
 }
