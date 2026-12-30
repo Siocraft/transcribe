@@ -1,6 +1,6 @@
 // The tool itself, in a real browser, once per language: /, and /es with Spanish audio and Spanish messages.
 import fs from 'node:fs';
-import { test, expect, REAL, LOCALES, audio, fx, choose, transcribe, tidied, gone, sign } from './helpers.mjs';
+import { test, expect, REAL, LOCALES, audio, fx, choose, transcribe, tidied, gone, sign, mailTo } from './helpers.mjs';
 
 for (const [lang, L] of Object.entries(LOCALES)) {
   const T = L.T;
@@ -178,11 +178,21 @@ for (const [lang, L] of Object.entries(LOCALES)) {
 
       await page.click('#about');
       await expect(page.locator('#mTitle')).toHaveText(T.aboutTitle);
-      await page.fill('#email', `nobody-${lang}@example.com`);
+      await page.fill('#email', `nobody-${lang}@example.com`);                      // no donation: the page says the same, and no email goes out
       await page.click('#claim button');
-      await expect(page.locator('#keyMsg')).toHaveText(T.keyNone);
+      await expect(page.locator('#keyMsg')).toHaveText(T.keySent);
       await page.fill('#email', email.toUpperCase());                               // the email is matched whatever its case
-      await page.click('#claim button');
+      const [answer] = await Promise.all([page.waitForResponse('**/api/claim'), page.click('#claim button')]);
+      expect(await answer.text()).not.toContain('tr_');
+      await expect.poll(() => mailTo(email)).not.toBeNull();
+      expect(await mailTo(`nobody-${lang}@example.com`)).toBeNull();
+      const mail = await mailTo(email);
+      expect(mail.subject).toMatch(lang === 'es' ? /^Tu clave/ : /^Your/);
+      await page.fill('#keyIn', 'tr_wrong');
+      await page.click('#paste button');
+      await expect(page.locator('#keyMsg')).toHaveText(T.errors?.['unknown API key'] || 'unknown API key');
+      await page.fill('#keyIn', ` ${/tr_[0-9a-f]{48}/.exec(mail.text)[0]} `);
+      await page.click('#paste button');
       await expect(page.locator('#key')).toHaveText(/^tr_[0-9a-f]{48}$/);
       await expect(page.locator('#keyMsg')).toHaveText(T.keyOk);
       await expect(page.locator('#claim')).toBeHidden();

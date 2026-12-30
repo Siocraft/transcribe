@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { test, expect, LOCALES, pages, strings } from './helpers.mjs';
 
-const ORIGIN = 'http://127.0.0.1:3115';
+const ORIGIN = `http://127.0.0.1:${process.env.E2E_PORT || 3115}`;
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 test('every page is served in its language, with its heading and its counterpart linked', async ({ request }) => {

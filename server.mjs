@@ -7,6 +7,7 @@
 //   - speakers (optional, ?speakers=1): numbers on the lines, same lifetime as the transcript. No voice print is kept or compared between files
 //   - live meetings: audio in memory only, never a file, dropped as soon as it is captioned; captions and answers go when the meeting ends
 //   - data/stats.json: totals per day (users, jobs, audio minutes). Counts only; see count() for how users are counted without IPs
+//   - a supporter's email, when they ask for their key: passed to Resend to send that one email, not kept or logged here
 //   - data/donors.json: sha256(donor email) -> API key. No plain emails, no IPs, no request logs.
 import http from 'node:http';
 import net from 'node:net';
@@ -54,7 +55,14 @@ const MAX_QUEUE = 20;                  // waiting + uploading; bounds temp disk 
 const RESULT_TTL = 3600e3;
 const HOLD_TTL = 600e3;                // an upload nobody started is deleted after 10 minutes
 const PER_HOUR = { free: 3, donor: 30 };
-const LANGS = ['auto', 'en', 'es'];
+const LANGS = ['auto', 'en', 'es'];     // what the page and live meetings offer
+// Every language Whisper knows, for the API (whisper.cpp's own table).
+const ALL_LANGS = new Set(('auto en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br '
+  + 'eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue').split(' '));
+const MAX_PROMPT = 500, MAX_WAIT = 30;  // characters; seconds a request for a job may be held open (Cloudflare gives up at about 100)
+// Supporter keys are sent by email, through Resend. Without both of these, keys cannot be claimed.
+const MAIL_KEY = env.RESEND_API_KEY, MAIL_FROM = env.MAIL_FROM;
+const MAIL_URL = env.MAIL_URL || 'https://api.resend.com/emails';
 // Only real audio/video containers, only local files: a playlist-style upload cannot make ffmpeg read other paths or URLs.
 const FORMATS = 'mp3,wav,ogg,flac,aac,amr,aiff,caf,asf,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2';
 
@@ -66,7 +74,8 @@ export function limiter(max, windowMs = 3600e3) {
     const ok = h.length < max;
     if (ok && spend) h.push(now);
     hits.set(key, h);
-    return { ok, limit: max, remaining: max - h.length, retryAfter: ok ? 0 : Math.ceil((h[0] + windowMs - now) / 1000) };
+    return { ok, limit: max, remaining: max - h.length, retryAfter: ok ? 0 : Math.ceil((h[0] + windowMs - now) / 1000),
+      resetAt: h.length ? new Date(h[0] + windowMs).toISOString() : null };   // when the next used slot comes back
   };
   const take = (key, now = Date.now()) => check(key, now, true);
   take.peek = (key, now = Date.now()) => check(key, now, false);   // would it be allowed? Spends nothing.
@@ -74,7 +83,7 @@ export function limiter(max, windowMs = 3600e3) {
   return take;
 }
 // ponytail: per exact IP. An IPv6 user can rotate inside their /64; key on the /64 prefix if that gets abused.
-const limits = { free: limiter(PER_HOUR.free), donor: limiter(PER_HOUR.donor), claim: limiter(10) };
+const limits = { free: limiter(PER_HOUR.free), donor: limiter(PER_HOUR.donor), claim: limiter(10), mail: limiter(3) };   // mail: per address, so nobody's inbox can be flooded
 
 // ---- donors: sha256(email) -> key -------------------------------------------
 const emailHash = e => crypto.createHash('sha256').update(String(e).trim().toLowerCase()).digest('hex');
@@ -91,6 +100,17 @@ export function grant(email) {
 }
 export function revoke(email) { const d = loadDonors(); delete d[emailHash(email)]; saveDonors(d); }
 export const claim = email => loadDonors()[emailHash(email)] || null;
+const MAIL = {
+  en: ['Your Transcribe API key', key => `Thank you for supporting Transcribe. This is your API key:\n\n${key}\n\nOn ${ORIGIN}, open "About and API" and paste it under "Donated? Get your API key".\nFrom the command line, send it as a header: Authorization: Bearer ${key}\n\nAnyone who has the key can use your allowance, so keep it private. If you did not ask for this email, you can ignore it.`],
+  es: ['Tu clave de API de Transcribe', key => `Gracias por apoyar Transcribe. Esta es tu clave de API:\n\n${key}\n\nEn ${ORIGIN}/es, abre la ventana "Acerca de y API" y pégala en "¿Donaste? Obtén tu clave de API".\nDesde la línea de comandos, envíala como cabecera: Authorization: Bearer ${key}\n\nQuien tenga la clave puede usar tu límite, así que no la compartas. Si no pediste este correo, puedes ignorarlo.`],
+};
+async function mailKey(email, key, lang) {
+  const [subject, text] = MAIL[lang === 'es' ? 'es' : 'en'];
+  const r = await fetch(MAIL_URL, { method: 'POST', signal: AbortSignal.timeout(20e3), headers: { Authorization: `Bearer ${MAIL_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: MAIL_FROM, to: [email], subject, text: text(key) }) });
+  await r.arrayBuffer();
+  if (!r.ok) throw new Error('the mail service answered ' + r.status);   // the status only: its message can repeat the address
+}
 const isDonorKey = key => Object.values(loadDonors()).includes(key);
 
 // Buy Me a Coffee signs the raw body with HMAC-SHA256 (x-signature-sha256). Hex and base64 both accepted.
@@ -235,6 +255,8 @@ async function diarize(wav, job) {
     `--segmentation.pyannote-model=${VOICE_MODELS[0]}`, `--embedding.model=${VOICE_MODELS[1]}`, wav], 30 * 60e3, (s, stdout) => { if (stdout) out += s; }, job);
   return parseTurns(out);
 }
+// An error the caller gets to see: a sentence for people (the page translates it) and a code for programs.
+const oops = (code, message, status = 400) => Object.assign(new Error(message), { code, status, shown: true });
 async function transcribe(job) {
   let voices;
   const maxHours = MAX_HOURS[job.donor ? 'donor' : 'free'];
@@ -243,23 +265,24 @@ async function transcribe(job) {
     if (!jobs.has(job.id)) throw new Error('cancelled');
     await run(FFMPEG, ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', FORMATS,
       '-i', job.file, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-t', String(maxHours * 3600 + 1), '-f', 'wav', '-y', wav], 10 * 60e3, null, job)
-      .catch(e => { console.error('ffmpeg:', e.message); throw new Error('could not read this file as audio'); });
+      .catch(e => { console.error('ffmpeg:', e.message); throw oops('unreadable_audio', 'could not read this file as audio'); });
     const seconds = (fs.statSync(wav).size - 44) / 32000;   // 16 kHz, mono, 16-bit
-    if (seconds > maxHours * 3600) throw new Error(job.donor ? 'audio is longer than 8 hours' : 'audio is longer than 3 hours');
-    if (seconds < 0.2) throw new Error('the file has no audio');
+    if (seconds > maxHours * 3600) throw oops('audio_too_long', job.donor ? 'audio is longer than 8 hours' : 'audio is longer than 3 hours');
+    if (seconds < 0.2) throw oops('no_audio', 'the file has no audio');
     if (!jobs.has(job.id)) throw new Error('cancelled');   // cancelled during conversion
     Object.assign(job, { seconds, started: Date.now(), progress: 0 });
-    const fail = e => { console.error('whisper:', e.message); throw new Error('transcription failed'); };
+    const fail = e => { console.error('whisper:', e.message); throw oops('transcription_failed', 'transcription failed'); };
     const secs = t => t.split(':').reduce((n, x) => n * 60 + Number(x), 0);   // "01:02:03.500" -> seconds
     // Alongside Whisper: this one uses the CPU, Whisper the GPU, and it finishes first. If it fails, the transcript just has no speakers.
     voices = job.speakers && diarize(wav, job).catch(e => { if (jobs.has(job.id)) console.error('speakers:', e.message); return []; });
     if (USE_MLX) {
       // progress: each printed line is "[start --> end] text"; the end time against the audio length
       await run(MLX, [wav, '--model', MLX_MODEL, '--output-format', 'json', '--output-dir', path.dirname(out), '--output-name', path.basename(out),
-        '--verbose', 'True', ...(job.language === 'auto' ? [] : ['--language', job.language])], 90 * 60e3,
+        '--verbose', 'True', ...(job.language === 'auto' ? [] : ['--language', job.language]), ...(job.prompt ? ['--initial-prompt', job.prompt] : [])], 90 * 60e3,
         s => { for (const m of s.matchAll(/-->\s*([\d:.]+)\]/g)) job.progress = Math.min(secs(m[1]) / seconds, 0.99); }, job).catch(fail);
     } else {
-      await run(WHISPER, ['-m', MODEL, '-f', wav, '-l', job.language, job.speakers ? '-ojf' : '-oj', '-of', out, '-np', '-pp', '-t', '8', ...FAST], 90 * 60e3,
+      await run(WHISPER, ['-m', MODEL, '-f', wav, '-l', job.language, job.speakers ? '-ojf' : '-oj', '-of', out, '-np', '-pp', '-t', '8',
+        ...(job.prompt ? ['--prompt', job.prompt, '--carry-initial-prompt'] : []), ...FAST], 90 * 60e3,
         s => {   // two sources: the 5% reports, and each finished segment's end time; whichever is further along
           for (const m of s.matchAll(/progress =\s*(\d+)%/g)) job.progress = Math.max(job.progress, Math.min(Number(m[1]) / 100, 0.99));
           for (const m of s.matchAll(/-->\s*([\d:.]+)\]/g)) job.progress = Math.max(job.progress, Math.min(secs(m[1]) / seconds, 0.99));
@@ -418,7 +441,8 @@ async function polish(job) {
   let kept = 0, total = 0, done = 0;
   p.status = 'running';
   // The summary is written at the same time as the paragraphs, not after them, and each shows up as soon as it is ready.
-  const summary = p.summary && summarize(job).then(t => { p.summaryText = t; }, e => console.error('summary:', e.message));
+  const summary = p.summary && summarize(job).then(t => { if (!t && jobs.has(job.id)) throw new Error('empty'); p.summaryText = t; })
+    .catch(e => { console.error('summary:', e.message); p.summaryError = 'the summary could not be written'; });
   try {
     // Each person's turn is tidied on its own, so a paragraph never holds two people.
     const turns = turnsOf(job.result.segments), cut = segs => turnsOf(segs).flatMap((t, turn) => chunks(t.segments).map(raw => ({ raw, turn })));
@@ -462,13 +486,25 @@ async function pump() {
     job.result = await transcribe(job); job.status = 'done';
     if (job.polish) polishing = polishing.then(() => polish(job));   // the transcript is already available; paragraphs follow
   }
-  catch (e) { job.status = 'error'; job.error = e.message; if (job.polish) release(); }   // failed or cancelled: nothing left for the model to do
+  catch (e) { job.status = 'error'; job.error = e.message; job.code = e.shown ? e.code : 'transcription_failed'; if (job.polish) release(); }   // failed or cancelled: nothing left for the model to do
   job.finished = Date.now();
   console.log(`job ${job.status} ${job.result?.duration ?? 0}s ${job.donor ? 'donor' : 'free'}`);   // counts only, nothing personal
   if (job.status === 'done') { count('done'); count('minutes', job.result.duration / 60); } else count('failed');
   running = null;
   pump();
 }
+
+// ---- subtitles and plain text -------------------------------------------------
+const cueTime = (t, dot) => {   // rounded once, as a whole, so 59.9996 becomes 00:01:00 and never 00:00:60
+  const ms = Math.round(t * 1000), two = n => String(n).padStart(2, '0');
+  return `${two(Math.floor(ms / 3600e3))}:${two(Math.floor(ms / 60e3) % 60)}:${two(Math.floor(ms / 1000) % 60)}${dot}${String(ms % 1000).padStart(3, '0')}`;
+};
+const cueText = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const FILES = {
+  srt: ['application/x-subrip; charset=utf-8', r => r.segments.map((s, i) => `${i + 1}\n${cueTime(s.start, ',')} --> ${cueTime(s.end, ',')}\n${s.speaker ? `Speaker ${s.speaker}: ` : ''}${s.text}\n`).join('\n')],
+  vtt: ['text/vtt', r => 'WEBVTT\n\n' + r.segments.map(s => `${cueTime(s.start, '.')} --> ${cueTime(s.end, '.')}\n${s.speaker ? `<v Speaker ${s.speaker}>` : ''}${cueText(s.text)}\n`).join('\n')],
+  txt: ['text/plain', r => r.segments.map(s => (s.speaker ? `Speaker ${s.speaker}: ` : '') + s.text).join('\n') + '\n'],
+};
 
 // ---- live meetings: captions while people talk, and answers to the questions they ask ------------
 // The page sends 16 kHz mono PCM a few times a second, one stream per source: "you" (microphone) and "others" (the call's
@@ -798,10 +834,18 @@ const send = (res, code, body, type = 'application/json', extra = {}) => {
 };
 const readBody = (req, max = 65536) => new Promise((resolve, reject) => {
   const chunks = []; let n = 0;
-  req.on('data', c => { n += c.length; if (n > max) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
+  req.on('data', c => { n += c.length; if (n > max) { reject(oops('body_too_large', 'too large', 413)); chunks.length = 0; } else chunks.push(c); });
   req.on('end', () => resolve(Buffer.concat(chunks)));
   req.on('error', reject);
 });
+const fail = (res, status, code, error, headers = {}, more = {}) => send(res, status, { error, code, ...more }, 'application/json', headers);
+const parseBody = raw => {
+  let b; try { b = JSON.parse(String(raw) || '{}'); } catch { /* answered below */ }
+  if (!b || typeof b !== 'object') throw oops('bad_json', 'the body is not valid JSON');
+  return b;
+};
+const bearer = req => /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1];
+const limited = (res, lim, rate) => fail(res, 429, 'rate_limited', `limit of ${lim.limit} transcriptions per hour reached`, { ...rate, 'Retry-After': lim.retryAfter }, { retryAfter: lim.retryAfter });
 // Bound to 127.0.0.1 behind the Cloudflare tunnel, so this header comes from Cloudflare, not the client.
 const ip = req => req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
 // Where Cloudflare says the caller is: always a country code; city, region, postal code and coordinates too if the
@@ -811,13 +855,23 @@ const isOwner = url => { const k = url.searchParams.get('key') || '', want = env
 const view = j => ({ id: j.id, status: j.status,
   ...(j.status === 'queued' && { position: queue.indexOf(j) + (running ? 1 : 0) }),
   ...(j.status === 'processing' && j.started != null && { progress: j.progress, eta: eta(j) }),
-  ...(j.status === 'error' && { error: j.error }), ...j.result,
-  ...(j.status === 'done' && j.polish && { polish: j.polish.status, polishProgress: j.polish.progress, ...(j.polish.paragraphs && { paragraphs: j.polish.paragraphs, paragraphSpeakers: j.polish.paragraphSpeakers }), ...(j.polish.summaryText && { summary: j.polish.summaryText }) }) });
-const wantsSpeakers = url => HAS_SPEAKERS && url.searchParams.has('speakers');
-const wantsPolish = url => {
-  const paras = url.searchParams.has('polish'), summary = url.searchParams.has('summary');
-  return POLISH_MODEL && (paras || summary) ? { status: 'queued', progress: 0, paras, summary } : undefined;
-};
+  ...(j.status === 'error' && { error: j.error, code: j.code }), ...j.result,
+  ...(j.status === 'uploaded' && { expiresAt: new Date(j.held + HOLD_TTL).toISOString() }),
+  ...(j.finished && { expiresAt: new Date(j.finished + RESULT_TTL).toISOString() }),
+  ...(j.status === 'done' && j.polish && { polish: j.polish.status, polishProgress: j.polish.progress, ...(j.polish.paragraphs && { paragraphs: j.polish.paragraphs, paragraphSpeakers: j.polish.paragraphSpeakers }), ...(j.polish.summaryText && { summary: j.polish.summaryText }), ...(j.polish.summaryError && { summaryError: j.polish.summaryError }) }) });
+// ?polish, ?polish=1: on. ?polish=0, ?polish=false: off.
+export const flag = (q, name) => q.has(name) && !['0', 'false'].includes(q.get(name).toLowerCase());
+// What the caller asked for. At /start, whatever is not mentioned stays as it was at upload.
+export function options(q, before = {}) {
+  const language = q.get('language') || before.language || 'auto';
+  if (!ALL_LANGS.has(language)) throw oops('bad_language', 'language must be auto or a language code Whisper knows, such as en, es or fr');
+  const prompt = q.has('prompt') ? q.get('prompt').replace(/\p{Cc}+/gu, ' ').trim() : before.prompt;
+  if (prompt?.length > MAX_PROMPT) throw oops('prompt_too_long', `prompt can be up to ${MAX_PROMPT} characters`);
+  const want = Object.fromEntries(['polish', 'summary', 'speakers'].map(k => [k, q.has(k) ? flag(q, k) : !!before.want?.[k]]));
+  return { language, prompt, want, speakers: HAS_SPEAKERS && want.speakers,
+    polish: POLISH_MODEL && (want.polish || want.summary) ? { status: 'queued', progress: 0, paras: want.polish, summary: want.summary } : undefined };
+}
+const settledJob = j => j.status === 'error' || (j.status === 'done' && (!j.polish || ['done', 'failed'].includes(j.polish.status)));
 
 function statsPage() {
   const days = Object.keys(stats).sort().reverse(), cols = ['users', 'jobs', 'done', 'failed', 'minutes', 'donorJobs'];
@@ -841,17 +895,18 @@ export function createServer() {
     + [...pages.keys(), '/docs'].map(p => `<url><loc>${ORIGIN}${p}</loc></url>`).join('\n') + '\n</urlset>\n';
 
   return http.createServer(async (req, res) => {
+    if (!URL.canParse(req.url, 'http://x')) return fail(res, 400, 'bad_request', 'bad address');
     const url = new URL(req.url, 'http://x');
     const p = url.pathname.replace(/(.)\/$/, '$1');
     try {
       // The transcription API can be called from any web page. Keys and the webhook are not opened up.
-      if (/^\/api\/(transcribe|jobs)\b/.test(p)) {
+      if (/^\/api\/(transcribe|jobs|usage)\b/.test(p)) {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Expose-Headers', 'X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After');
         if (req.method === 'OPTIONS') return send(res, 204, '', 'text/plain', { 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' });
       }
       if (req.method === 'GET' && p === '/stats') {   // owner only: needs ADMIN_KEY from .env, and looks like any missing page without it
-        if (!isOwner(url)) return send(res, 404, { error: 'not found' });
+        if (!isOwner(url)) return fail(res, 404, 'not_found', 'not found');
         return send(res, 200, statsPage(), 'text/html', { 'X-Robots-Tag': 'noindex' });
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
@@ -867,30 +922,28 @@ export function createServer() {
       }
 
       if (req.method === 'POST' && p === '/api/transcribe') {
-        const language = url.searchParams.get('language') || 'auto';
-        if (!LANGS.includes(language)) return send(res, 400, { error: `language must be one of ${LANGS.join(', ')}` });
-        const key = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1];
-        if (key && !isDonorKey(key)) return send(res, 401, { error: 'unknown API key' });
-        if (Number(req.headers['content-length']) > MAX_BYTES) return send(res, 413, { error: 'file is larger than 100 MB' });
-        const hold = url.searchParams.has('hold'), owner = key || ip(req);
+        const opts = options(url.searchParams), key = bearer(req);
+        if (key && !isDonorKey(key)) return fail(res, 401, 'unknown_key', 'unknown API key');
+        if (Number(req.headers['content-length']) > MAX_BYTES) return fail(res, 413, 'file_too_large', 'file is larger than 100 MB');
+        const hold = flag(url.searchParams, 'hold'), owner = key || ip(req);
         const held = [...jobs.values()].filter(j => j.status === 'uploaded');
-        if (queue.length + uploading + held.length >= MAX_QUEUE) return send(res, 503, { error: 'the queue is full, try again in a few minutes' }, 'application/json', { 'Retry-After': '120' });
+        if (queue.length + uploading + held.length >= MAX_QUEUE) return fail(res, 503, 'queue_full', 'the queue is full, try again in a few minutes', { 'Retry-After': '120' });
         const lim = (l => (hold ? l.peek(owner) : l(owner)))(key ? limits.donor : limits.free);   // a held upload spends its slot when it is started
         const rate = { 'X-RateLimit-Limit': lim.limit, 'X-RateLimit-Remaining': lim.remaining };
-        if (!lim.ok) return send(res, 429, { error: `limit of ${lim.limit} transcriptions per hour reached`, retryAfter: lim.retryAfter },
-          'application/json', { ...rate, 'Retry-After': lim.retryAfter });
-        const job = { id: crypto.randomUUID(), status: hold ? 'uploaded' : 'queued', language, donor: !!key, owner, where: place(req), polish: wantsPolish(url), speakers: wantsSpeakers(url) };
+        if (!lim.ok) return limited(res, lim, rate);
+        const job = { id: crypto.randomUUID(), status: hold ? 'uploaded' : 'queued', ...opts, donor: !!key, owner, where: place(req) };
         job.file = path.join(TMP, job.id);
         let n = 0;
         uploading++;
         try {
           await pipeline(req, async function* (src) {
-            for await (const c of src) { n += c.length; if (n > MAX_BYTES) throw new Error('file is larger than 100 MB'); yield c; }
+            for await (const c of src) { n += c.length; if (n > MAX_BYTES) throw oops('file_too_large', 'file is larger than 100 MB', 413); yield c; }
           }, fs.createWriteStream(job.file));
-          if (!n) throw new Error('send the audio file as the request body');
+          if (!n) throw oops('empty_body', 'send the audio file as the request body');
         } catch (e) {
           fs.rmSync(job.file, { force: true });
-          return send(res, n > MAX_BYTES ? 413 : 400, { error: e.message }, 'application/json', rate);
+          if (!e.shown) throw e;   // a full disk, or the caller hung up
+          return fail(res, e.status, e.code, e.message, rate);
         } finally { uploading--; }
         jobs.set(job.id, job);
         if (hold) {
@@ -909,15 +962,13 @@ export function createServer() {
       const go = /^\/api\/jobs\/([\w-]+)\/start$/.exec(p);
       if (go && req.method === 'POST') {
         const j = jobs.get(go[1]);
-        if (!j) return send(res, 404, { error: 'no such upload (uploads that are not started are deleted after 10 minutes)' });
-        if (j.status !== 'uploaded') return send(res, 409, { error: 'this upload was already started' });
-        const language = url.searchParams.get('language') || j.language;
-        if (!LANGS.includes(language)) return send(res, 400, { error: `language must be one of ${LANGS.join(', ')}` });
+        if (!j) return fail(res, 404, 'not_found', 'no such upload (uploads that are not started are deleted after 10 minutes)');
+        if (j.status !== 'uploaded') return fail(res, 409, 'already_started', 'this upload was already started');
+        const opts = options(url.searchParams, j);
         const lim = (j.donor ? limits.donor : limits.free)(j.owner);
         const rate = { 'X-RateLimit-Limit': lim.limit, 'X-RateLimit-Remaining': lim.remaining };
-        if (!lim.ok) return send(res, 429, { error: `limit of ${lim.limit} transcriptions per hour reached`, retryAfter: lim.retryAfter },
-          'application/json', { ...rate, 'Retry-After': lim.retryAfter });
-        Object.assign(j, { status: 'queued', language, polish: wantsPolish(url) || j.polish, speakers: wantsSpeakers(url) || j.speakers });
+        if (!lim.ok) return limited(res, lim, rate);
+        Object.assign(j, { status: 'queued', ...opts });
         enqueue(queue, j);
         count('jobs', 1, j.owner); if (j.donor) count('donorJobs');
         const body = view(j);
@@ -940,12 +991,25 @@ export function createServer() {
 
       const one = /^\/api\/jobs\/([\w-]+)$/.exec(p);
       if (one && req.method === 'GET') {
+        const format = url.searchParams.get('format') || 'json', wait = Number(url.searchParams.get('wait') || 0);
+        if (format !== 'json' && !Object.hasOwn(FILES, format)) return fail(res, 400, 'bad_format', `format must be one of json, ${Object.keys(FILES).join(', ')}`);
+        if (!Number.isInteger(wait) || wait < 0 || wait > MAX_WAIT) return fail(res, 400, 'bad_wait', `wait must be a whole number of seconds, up to ${MAX_WAIT}`);
+        const file = FILES[format], ready = j => settledJob(j) || (file && j.status === 'done');   // a file needs only the transcript, not the paragraphs or summary
+        const until = Date.now() + wait * 1000;
+        let gone = false; res.on('close', () => { gone = true; });
+        // ponytail: looks four times a second. Wake waiters from pump() and polish() instead if thousands ever wait at once.
+        while (!gone && jobs.has(one[1]) && !ready(jobs.get(one[1])) && Date.now() < until) await sleep(250);
+        if (gone) return;
         const j = jobs.get(one[1]);
-        return j ? send(res, 200, view(j)) : send(res, 404, { error: 'no such job (results are dropped one hour after they finish)' });
+        if (!j) return fail(res, 404, 'not_found', 'no such job (results are dropped one hour after they finish)');
+        if (!file) return send(res, 200, view(j));
+        if (j.status === 'error') return fail(res, 409, j.code, j.error);
+        if (j.status !== 'done') return fail(res, 409, 'not_ready', 'the transcript is not ready yet');
+        return send(res, 200, file[1](j.result), file[0]);
       }
       if (one && req.method === 'DELETE') {
         const j = jobs.get(one[1]);
-        if (!j) return send(res, 404, { error: 'no such job' });
+        if (!j) return fail(res, 404, 'not_found', 'no such job');
         jobs.delete(j.id);
         const i = queue.indexOf(j);
         if (i >= 0) queue.splice(i, 1);
@@ -954,21 +1018,28 @@ export function createServer() {
         return send(res, 200, { ok: true });
       }
 
+      if (p === '/api/usage' && req.method === 'GET') {
+        const key = bearer(req);
+        if (key && !isDonorKey(key)) return fail(res, 401, 'unknown_key', 'unknown API key');
+        const { limit, remaining, resetAt } = (key ? limits.donor : limits.free).peek(key || ip(req));
+        return send(res, 200, { limit, remaining, resetAt, supporter: !!key });
+      }
+
       // Live meetings, for supporters. The key opens a meeting; after that its random id is what gives access to it.
       if (p === '/api/meetings' && req.method === 'POST') {
-        const key = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1];
-        if (!key || !isDonorKey(key)) return send(res, 401, { error: 'live meetings need a supporter key' });
-        const b = JSON.parse(await readBody(req) || '{}'), language = b.language || 'auto';
-        if (!LANGS.includes(language)) return send(res, 400, { error: `language must be one of ${LANGS.join(', ')}` });
+        const key = bearer(req);
+        if (!key || !isDonorKey(key)) return fail(res, 401, 'key_needed', 'live meetings need a supporter key');
+        const b = parseBody(await readBody(req)), language = b.language || 'auto';
+        if (!LANGS.includes(language)) return fail(res, 400, 'bad_language', `language must be one of ${LANGS.join(', ')}`);
         if (meeting && meeting.owner === key && !meeting.pages.size) await endMeeting(meeting);   // their own, left behind by a closed tab
-        if (meeting) return send(res, 409, { error: 'another meeting is being captioned right now' });
+        if (meeting) return fail(res, 409, 'meeting_busy', 'another meeting is being captioned right now');
         const m = startMeeting(key, { language, mixed: !!b.mixed, answers: b.answers !== false, notes: String(b.notes || '').trim().slice(0, 4000) });
         return send(res, 201, { id: m.id, answers: m.answers });
       }
       const meet = /^\/api\/meetings\/([\w-]+)\/(audio|events|end)$/.exec(p);
       if (meet) {
         const m = meeting?.id === meet[1] ? meeting : null;
-        if (!m) return send(res, 404, { error: 'this meeting is over' });
+        if (!m) return fail(res, 404, 'meeting_over', 'this meeting is over');
         if (meet[2] === 'events' && req.method === 'GET') {
           res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
           m.pages.add(res); res.on('close', () => { m.pages.delete(res); m.seen = Date.now(); });
@@ -979,9 +1050,9 @@ export function createServer() {
         }
         if (meet[2] === 'audio' && req.method === 'POST') {
           const src = url.searchParams.get('src'), at = Number(url.searchParams.get('at'));
-          if (!['you', 'others'].includes(src) || !Number.isInteger(at) || at < 0 || at > MEETING_MAX * HZ) return send(res, 400, { error: 'bad audio' });
+          if (!['you', 'others'].includes(src) || !Number.isInteger(at) || at < 0 || at > MEETING_MAX * HZ) return fail(res, 400, 'bad_audio', 'bad audio');
           const b = await readBody(req, 1 << 20);
-          if (m.over) return send(res, 404, { error: 'this meeting is over' });
+          if (m.over) return fail(res, 404, 'meeting_over', 'this meeting is over');
           feed(m, src, at, new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~1))));
           return send(res, 200, { ok: true });
         }
@@ -989,28 +1060,38 @@ export function createServer() {
       }
 
       if (req.method === 'POST' && p === '/api/claim') {
+        // The key goes to the donor's inbox and never into the answer, which is the same, and as quick, whether or not there
+        // was a donation: otherwise anyone could take a key, or find out who donated, by knowing an email.
+        if (!MAIL_KEY || !MAIL_FROM) return fail(res, 503, 'mail_off', 'keys cannot be sent by email right now');
+        const tooMany = lim => fail(res, 429, 'rate_limited', 'too many attempts, try again later', { 'Retry-After': lim.retryAfter }, { retryAfter: lim.retryAfter });
         const lim = limits.claim(ip(req));
-        if (!lim.ok) return send(res, 429, { error: 'too many attempts, try again later', retryAfter: lim.retryAfter });
-        const { email } = JSON.parse(await readBody(req) || '{}');
-        if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email) || email.length > 254) return send(res, 400, { error: 'enter a valid email' });
+        if (!lim.ok) return tooMany(lim);
+        const { email, lang } = parseBody(await readBody(req));
+        if (typeof email !== 'string' || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) || email.length > 254) return fail(res, 400, 'bad_email', 'enter a valid email');
+        const per = limits.mail(emailHash(email));
+        if (!per.ok) return tooMany(per);
         const key = claim(email);
-        return key ? send(res, 200, { key, perHour: PER_HOUR.donor }) : send(res, 404, { error: 'no donation found for that email yet' });
+        if (key) mailKey(email.trim(), key, lang).catch(e => console.error('mail:', e.message));
+        return send(res, 202, { ok: true });
       }
 
       if (req.method === 'POST' && p === '/api/bmc-webhook') {
         const raw = await readBody(req, 262144);
-        if (!verifySig(raw, req.headers['x-signature-sha256'] || req.headers['x-bmc-signature'], env.BMC_WEBHOOK_SECRET)) return send(res, 401, { error: 'bad signature' });
-        const ev = JSON.parse(raw);
+        if (!verifySig(raw, req.headers['x-signature-sha256'] || req.headers['x-bmc-signature'], env.BMC_WEBHOOK_SECRET)) return fail(res, 401, 'bad_signature', 'bad signature');
+        const ev = parseBody(raw);
         const email = ev.data?.supporter_email;
         if (typeof email === 'string' && email.includes('@')) /refund/i.test(ev.type || '') ? revoke(email) : grant(email);
         return send(res, 200, { ok: true });
       }
 
       if (['/api/transcribe', '/api/meetings', '/api/claim', '/api/bmc-webhook'].includes(p))
-        return send(res, 405, { error: 'this endpoint only accepts POST' }, 'application/json', { Allow: 'POST' });
-      send(res, 404, { error: 'not found' });
+        return fail(res, 405, 'method_not_allowed', 'this endpoint only accepts POST', { Allow: 'POST' });
+      fail(res, 404, 'not_found', 'not found');
     } catch (e) {
-      send(res, 400, { error: e.message });
+      if (res.destroyed || res.socket?.destroyed) return;   // the caller hung up
+      if (!e.shown) console.error('request:', e.message);
+      if (res.headersSent) return void res.destroy();
+      e.shown ? fail(res, e.status, e.code, e.message, e.status === 413 ? { Connection: 'close' } : {}) : fail(res, 500, 'server_error', 'something went wrong on the server');
     }
   });
 }

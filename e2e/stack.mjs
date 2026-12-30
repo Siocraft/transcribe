@@ -9,12 +9,22 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'transcribe-e2e-'));
-export const PORT = 3115, MODEL_PORT = 3116;
+export const PORT = Number(process.env.E2E_PORT || 3115), MODEL_PORT = PORT + 1, MAIL_PORT = PORT + 2;
 Object.assign(process.env, {
   ORIGIN: `http://127.0.0.1:${PORT}`, DONORS_FILE: path.join(dir, 'donors.json'), STATS_FILE: path.join(dir, 'stats.json'),
   TMP_DIR: path.join(dir, 'uploads'), ADMIN_KEY: 'e2e-admin', BMC_WEBHOOK_SECRET: 'e2e-secret',
+  RESEND_API_KEY: 'e2e-mail', MAIL_FROM: 'Transcribe <keys@example.com>', MAIL_URL: `http://127.0.0.1:${MAIL_PORT}/emails`,
 });
 if (!process.env.FFMPEG_BIN && !fs.existsSync('/opt/homebrew/bin/ffmpeg')) process.env.FFMPEG_BIN = 'ffmpeg';   // Linux CI: from PATH
+
+// Stand-in for Resend, in both modes: no test sends real email. GET /?to=address returns the last email to it.
+const inbox = new Map();
+http.createServer((req, res) => {
+  if (req.method === 'GET') return res.end(JSON.stringify(inbox.get(new URL(req.url, 'http://x').searchParams.get('to')) || null));
+  let body = '';
+  req.on('data', c => { body += c; });
+  req.on('end', () => { const m = JSON.parse(body); inbox.set(m.to[0].toLowerCase(), { ...m, auth: req.headers.authorization }); res.end('{"id":"1"}'); });
+}).listen(MAIL_PORT, '127.0.0.1');
 
 if (!process.env.E2E_REAL) {
   Object.assign(process.env, { ENGINE: '', WHISPER_ARGS: '', WHISPER_BIN: path.join(here, 'fake-whisper.mjs'), WHISPER_SERVER_BIN: path.join(here, 'fake-whisper-server.mjs'), OLLAMA_URL: `http://127.0.0.1:${MODEL_PORT}` });
@@ -35,6 +45,7 @@ if (!process.env.E2E_REAL) {
         for (const content of ['MEET', `ING ${said}\n`, es ? 'El 14 de ' : 'January ', es ? 'enero' : '14']) res.write(JSON.stringify({ message: { content } }) + '\n');
         return res.end(JSON.stringify({ message: { content: '' }, done: true }) + '\n');
       }
+      if (system.startsWith('You write a professional summary') && user.includes('summary must fail')) { res.writeHead(500); return res.end('{}'); }
       const es = /\b(esta|una|prueba|servicio|español)\b/i.test(user);
       const content = system.startsWith('You fix the punctuation') ? user[0].toUpperCase() + user.slice(1) + (/[.?!]$/.test(user) ? '' : '.')
         : system.startsWith('List the key points') ? (es ? '- Nota de prueba' : '- Test note')

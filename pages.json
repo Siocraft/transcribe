@@ -95,7 +95,9 @@
       "keyTitle": "Donated? Get your API key",
       "keyBody": "Supporters get 30 transcriptions per hour, recordings of up to 8 hours, and skip the line. Enter the email you used on Buy Me a Coffee.",
       "keyBtn": "Get my key",
-      "keyNone": "No donation found for that email yet. It can take a minute to arrive.",
+      "keySent": "If a donation was made with that email, your key is on its way to that inbox. Paste it below. Nothing after a few minutes? Check spam, or try again.",
+      "keyPaste": "Paste your key",
+      "keySave": "Use this key",
       "keyOk": "Thank you. Your key is saved in this browser and used here automatically:",
       "emailLabel": "Email address",
       "apiTitle": "Prefer the command line?",
@@ -302,7 +304,9 @@
       "keyTitle": "¿Donaste? Obtén tu clave de API",
       "keyBody": "Quienes apoyan el proyecto tienen 30 transcripciones por hora, grabaciones de hasta 8 horas, y pasan primero en la fila. Escribe el correo que usaste en Buy Me a Coffee.",
       "keyBtn": "Obtener mi clave",
-      "keyNone": "Aún no hay una donación con ese correo. Puede tardar un minuto en llegar.",
+      "keySent": "Si hay una donación con ese correo, tu clave va en camino a esa bandeja de entrada. Pégala aquí abajo. ¿No llega en unos minutos? Revisa el spam o inténtalo de nuevo.",
+      "keyPaste": "Pega tu clave",
+      "keySave": "Usar esta clave",
       "keyOk": "Gracias. Tu clave quedó guardada en este navegador y se usa aquí automáticamente:",
       "emailLabel": "Correo electrónico",
       "apiTitle": "¿Prefieres la línea de comandos?",
@@ -327,7 +331,8 @@
         "unknown API key": "la clave de API no es válida",
         "no such job (results are dropped one hour after they finish)": "la transcripción ya no está disponible, súbela de nuevo",
         "too many attempts, try again later": "demasiados intentos, intenta más tarde",
-        "enter a valid email": "escribe un correo válido"
+        "enter a valid email": "escribe un correo válido",
+        "keys cannot be sent by email right now": "por ahora no se pueden enviar claves por correo"
       },
       "siteLang": "Idioma del sitio",
       "chipFree": "Gratis",
@@ -634,7 +639,7 @@
             "There are no accounts, no cookies, no analytics scripts and no requests to other companies from this page; the font and every script are served from this site.",
             "To enforce the limit of 3 transcriptions per hour, the server remembers your IP address in memory for one hour. It is not written to a log. The site is delivered through Cloudflare, which carries the traffic as it does for a large part of the web.",
             "To know how much the service is used, the server keeps daily totals: how many people used it, how many files and how many minutes of audio. People are counted without keeping who they are: your IP address is scrambled with a random value that exists only in memory and is replaced every day, and the scrambled value is never saved.",
-            "If you donate and claim an API key, the server stores a one-way hash of your email next to the key, not the email itself.",
+            "If you donate and claim an API key, the server stores a one-way hash of your email next to the key, not the email itself. The key is sent to you by email through a company called Resend, so your address passes through them when you ask for it.",
             "I am not interested in your data. The project is open source so you do not have to take my word for it: <a href=\"https://github.com/SantiagoSiordia/transcribe\">read the code</a>."
           ]
         }
@@ -842,7 +847,7 @@
             "No hay cuentas, ni cookies, ni scripts de analítica, ni peticiones a otras empresas desde esta página; la tipografía y todos los scripts se sirven desde este sitio.",
             "Para aplicar el límite de 3 transcripciones por hora, el servidor recuerda tu dirección IP en memoria durante una hora. No se escribe en ningún registro. El sitio se entrega a través de Cloudflare, que transporta el tráfico como lo hace para gran parte de la web.",
             "Para saber cuánto se usa el servicio, el servidor guarda totales diarios: cuántas personas lo usaron, cuántos archivos y cuántos minutos de audio. Las personas se cuentan sin guardar quiénes son: tu dirección IP se mezcla con un valor aleatorio que solo existe en memoria y se reemplaza cada día, y el valor mezclado nunca se guarda.",
-            "Si donas y pides una clave de API, el servidor guarda un hash irreversible de tu correo junto a la clave, no el correo.",
+            "Si donas y pides una clave de API, el servidor guarda un hash irreversible de tu correo junto a la clave, no el correo. La clave se te envía por correo a través de una empresa llamada Resend, así que tu dirección pasa por ellos cuando la pides.",
             "No me interesan tus datos. El proyecto es de código abierto para que no tengas que creerme: <a href=\"https://github.com/SantiagoSiordia/transcribe\">lee el código</a>."
           ]
         }

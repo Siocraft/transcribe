@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'transcribe-test-'));
-Object.assign(process.env, { DONORS_FILE: path.join(dir, 'donors.json'), TMP_DIR: path.join(dir, 'up'), BMC_WEBHOOK_SECRET: 's3cret', STATS_FILE: path.join(dir, 'stats.json'), ADMIN_KEY: 'adm1n' });
-const { cutter, settled, echoes, questions, parseAnswer, relevant, limiter, verifySig, enqueue, grant, claim, revoke, buildPages, createServer, eta, sameWords, tidySummary, unstutter, calm, chunks, joinParas, reflow, count, pool, parts, parseEngineJson, presence, padding, parseTurns, sentences, bySpeaker, turnsOf } = await import('./server.mjs');
+Object.assign(process.env, { DONORS_FILE: path.join(dir, 'donors.json'), TMP_DIR: path.join(dir, 'up'), BMC_WEBHOOK_SECRET: 's3cret', STATS_FILE: path.join(dir, 'stats.json'), ADMIN_KEY: 'adm1n', RESEND_API_KEY: '', MAIL_FROM: '' });
+const { cutter, settled, echoes, questions, parseAnswer, relevant, limiter, verifySig, enqueue, grant, claim, revoke, buildPages, createServer, eta, sameWords, tidySummary, unstutter, calm, chunks, joinParas, reflow, count, pool, parts, parseEngineJson, presence, padding, parseTurns, sentences, bySpeaker, turnsOf, FILES, flag, options } = await import('./server.mjs');
 
 // rate limiter: 3 per hour, then blocked, then free again once the window slides
 const take = limiter(3, 1000);
@@ -180,6 +180,27 @@ const src = fs.readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
 for (const e of Object.keys(strings.es.errors)) assert.ok(src.includes(`'${e}'`), `stale error translation: ${e}`);
 assert.ok(pages.get('/').includes('<html lang="en">') && pages.get('/es').includes('<html lang="es">'));
 
+{
+// options: 0 and false are off; /start keeps what it does not mention
+const q = s => new URLSearchParams(s);
+assert.deepEqual(['a', 'a=', 'a=1', 'a=true', 'a=0', 'a=false', 'a=FALSE', 'b=1'].map(s => flag(q(s), 'a')), [true, true, true, true, false, false, false, false]);
+const up = options(q('polish=1&summary=1&language=pt&prompt=Ana%0ALuz'));
+assert.deepEqual([up.language, up.prompt, up.polish.paras, up.polish.summary], ['pt', 'Ana Luz', true, true]);
+const go = options(q('polish=0'), up);
+assert.deepEqual([go.language, go.prompt, go.polish.paras, go.polish.summary], ['pt', 'Ana Luz', false, true]);
+assert.equal(options(q('polish=0&summary=0&prompt='), up).polish, undefined);
+assert.throws(() => options(q('language=xx')), { code: 'bad_language', status: 400 });
+assert.throws(() => options(q('prompt=' + 'a'.repeat(501))), { code: 'prompt_too_long' });
+}
+
+// subtitles: times roll over cleanly, and text cannot break the format
+{
+const talk = { segments: [{ start: 59.9996, end: 3599.9999, text: 'a < b --> c & d' }, { start: 36000.5, end: 36001, text: 'end', speaker: 2 }] };
+assert.equal(FILES.srt[1](talk), '1\n00:01:00,000 --> 01:00:00,000\na < b --> c & d\n\n2\n10:00:00,500 --> 10:00:01,000\nSpeaker 2: end\n');
+assert.equal(FILES.vtt[1](talk), 'WEBVTT\n\n00:01:00.000 --> 01:00:00.000\na &lt; b --&gt; c &amp; d\n\n10:00:00.500 --> 10:00:01.000\n<v Speaker 2>end\n');
+assert.equal(FILES.txt[1](talk), 'a < b --> c & d\nSpeaker 2: end\n');
+}
+
 // http: the trust boundary. Real server on a random port, no whisper needed for these.
 const server = createServer().listen(0, '127.0.0.1');
 await new Promise(r => server.once('listening', r));
@@ -194,9 +215,17 @@ assert.equal((await post('/api/transcribe', 'x', { authorization: 'Bearer nope' 
 assert.equal((await post('/api/transcribe', '')).status, 400);                    // empty body
 assert.equal((await post('/api/bmc-webhook', body)).status, 401);                 // unsigned
 assert.equal((await post('/api/bmc-webhook', body, { 'x-signature-sha256': mac.toString('hex') })).status, 200);
-const claimed = await (await post('/api/claim', JSON.stringify({ email: 'ana@example.com' }))).json();
-assert.match(claimed.key, /^tr_/);
-assert.equal((await post('/api/claim', JSON.stringify({ email: 'nobody@example.com' }))).status, 404);
+const claimed = await post('/api/claim', JSON.stringify({ email: 'ana@example.com' }));   // no mail service set up: refused, never answered with the key
+assert.equal(claimed.status, 503); assert.ok(!(await claimed.text()).includes('tr_')); assert.match(claim('ana@example.com'), /^tr_/);
+// what is the caller's fault is a 4xx with a code
+const meet = b => post('/api/meetings', b, { authorization: 'Bearer ' + claim('ana@example.com') });
+for (const b of ['{', 'null', '3']) { const r = await meet(b); assert.equal(r.status, 400); assert.equal((await r.json()).code, 'bad_json'); }
+assert.equal((await meet('x'.repeat(70000))).status, 413);
+// what is not is a 500 that gives nothing away
+fs.renameSync(process.env.TMP_DIR, process.env.TMP_DIR + '-gone');
+const broken = await post('/api/transcribe', 'x', { 'cf-connecting-ip': '10.9.9.9' });
+assert.deepEqual([broken.status, await broken.json()], [500, { error: 'something went wrong on the server', code: 'server_error' }]);
+fs.renameSync(process.env.TMP_DIR + '-gone', process.env.TMP_DIR);
 assert.equal((await fetch(base + '/api/jobs/nope')).status, 404);
 // upload now, start later: a held upload waits, a newer one from the same caller replaces it, and it starts exactly once
 const h1 = await (await post('/api/transcribe?hold=1', 'not audio')).json();
