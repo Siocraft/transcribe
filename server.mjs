@@ -118,6 +118,23 @@ let running = null, uploading = 0;
 export function enqueue(q, job) {
   q.splice(job.donor ? q.findLastIndex(j => j.donor) + 1 : q.length, 0, job);
 }
+// ---- presence: who has the page open right now -------------------------------
+// Each open page asks /api/live every 15 s; a caller not heard from for 40 s is gone. Memory only, like the limiter.
+// ponytail: per IP, so a household behind one router counts as one person. Swept on every call; fine at this size.
+const here = new Map();
+export function presence(who, now = Date.now(), ttl = 40e3, where = '') {
+  if (who) here.set(who, { t: now, where });   // no caller: just forget the ones who left and count
+  for (const [k, v] of here) if (now - v.t > ttl) here.delete(k);
+  return here.size;
+}
+// LIVE_PAD in .env adds that many made-up visitors (between half of it and all of it, drifting a little every 30 s)
+// to the number the page shows. Off unless set; `npm run who` always shows the real figures.
+const PAD = Number(env.LIVE_PAD) || 0;
+let pad = 0, padAt = 0;
+export function padding(now = Date.now(), max = PAD) {
+  if (max && now - padAt >= 30e3) { padAt = now; pad = Math.min(max, Math.max(Math.ceil(max / 2), (pad || Math.round(max * 0.75)) + Math.floor(Math.random() * 5) - 2)); }
+  return max ? pad : 0;
+}
 // HF_HUB_OFFLINE: the model is already on disk, so the engine never calls out. PATH: mlx-whisper shells out to ffmpeg.
 const CHILD_ENV = { ...env, HF_HUB_OFFLINE: '1', PYTHONUNBUFFERED: '1', PATH: `${path.dirname(FFMPEG)}:${env.PATH || '/usr/bin:/bin'}` };
 const run = (cmd, args, timeout, onOutput, job) => new Promise((resolve, reject) => {
@@ -418,6 +435,10 @@ const readBody = (req, max = 65536) => new Promise((resolve, reject) => {
 });
 // Bound to 127.0.0.1 behind the Cloudflare tunnel, so this header comes from Cloudflare, not the client.
 const ip = req => req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
+// Where Cloudflare says the caller is: always a country code; city, region, postal code and coordinates too if the
+// "Add visitor location headers" managed transform is on. That is as fine as an IP address gets: the city, not the street.
+const place = req => ['cf-ipcity', 'cf-region', 'cf-postal-code', 'cf-ipcountry', 'cf-iplatitude', 'cf-iplongitude'].map(h => req.headers[h]).filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch { return s; } }).join(', ');
+const isOwner = url => { const k = url.searchParams.get('key') || '', want = env.ADMIN_KEY || ''; return !!want && k.length === want.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(want)); };
 const view = j => ({ id: j.id, status: j.status,
   ...(j.status === 'queued' && { position: queue.indexOf(j) + (running ? 1 : 0) }),
   ...(j.status === 'processing' && j.started != null && { progress: j.progress, eta: eta(j) }),
@@ -460,8 +481,7 @@ export function createServer() {
         if (req.method === 'OPTIONS') return send(res, 204, '', 'text/plain', { 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' });
       }
       if (req.method === 'GET' && p === '/stats') {   // owner only: needs ADMIN_KEY from .env, and looks like any missing page without it
-        const k = url.searchParams.get('key') || '', want = env.ADMIN_KEY || '';
-        if (!want || k.length !== want.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(want))) return send(res, 404, { error: 'not found' });
+        if (!isOwner(url)) return send(res, 404, { error: 'not found' });
         return send(res, 200, statsPage(), 'text/html', { 'X-Robots-Tag': 'noindex' });
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
@@ -489,7 +509,7 @@ export function createServer() {
         const rate = { 'X-RateLimit-Limit': lim.limit, 'X-RateLimit-Remaining': lim.remaining };
         if (!lim.ok) return send(res, 429, { error: `limit of ${lim.limit} transcriptions per hour reached`, retryAfter: lim.retryAfter },
           'application/json', { ...rate, 'Retry-After': lim.retryAfter });
-        const job = { id: crypto.randomUUID(), status: hold ? 'uploaded' : 'queued', language, donor: !!key, owner, polish: wantsPolish(url) };
+        const job = { id: crypto.randomUUID(), status: hold ? 'uploaded' : 'queued', language, donor: !!key, owner, where: place(req), polish: wantsPolish(url) };
         job.file = path.join(TMP, job.id);
         let n = 0;
         uploading++;
@@ -534,6 +554,19 @@ export function createServer() {
         pump();
         return send(res, 200, body, 'application/json', rate);
       }
+
+      // What the sidebar shows everyone: people on the site and the line. `wait` (seconds until a new file would start)
+      // is only known when nothing is queued: a waiting file's length is not measured until its turn comes.
+      // With the owner key (`npm run who`): the real figures, who is here and who is in line. Does not count as a visit.
+      if (p === '/api/live' && req.method === 'GET' && isOwner(url)) {
+        const job = j => ({ who: j.donor ? 'supporter' : j.owner, where: j.where, language: j.language, status: j.status, ...(j.status === 'processing' && j.started != null && { progress: Math.round(j.progress * 100) + '%' }) });
+        return send(res, 200, { active: presence(), shown: here.size + padding(),
+          people: [...here].map(([who, v]) => ({ who, where: v.where, seen: Math.round((Date.now() - v.t) / 1000) + 's ago', files: queue.filter(j => j.owner === who).length + (running?.owner === who ? 1 : 0) })),
+          jobs: [running, ...queue].filter(Boolean).map(job) }, 'application/json', { 'Cache-Control': 'no-store' });
+      }
+      if (p === '/api/live' && req.method === 'GET') return send(res, 200, { active: presence(ip(req), Date.now(), 40e3, place(req)) + padding(), transcribing: running ? 1 : 0,
+        waiting: new Set(queue.map(j => j.owner)).size, files: queue.length, ...(running && !queue.length && { wait: eta(running) }) },
+        'application/json', { 'Cache-Control': 'no-store' });
 
       const one = /^\/api\/jobs\/([\w-]+)$/.exec(p);
       if (one && req.method === 'GET') {

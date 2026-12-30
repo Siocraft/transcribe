@@ -173,6 +173,17 @@ for (const [lang, L] of Object.entries(LOCALES)) {
   });
 
   test.describe(`${lang} library`, () => {
+    test('the sidebar shows who is here, and opens the details', async ({ page }) => {
+      await page.goto(L.home);
+      await expect(page.locator('#liveTxt')).toHaveText(new RegExp(T.liveLine.replace('{a}', '\\d+').replace('{w}', '\\d+')));   // other tests are on the site too
+      await page.click('#live');
+      await expect(page.locator('#liveDlg')).toContainText(T.liveTitle);
+      await expect(page.locator('#liveDlg .stat')).toHaveCount(4);
+      await expect(page.locator('#lActive')).toHaveText(/^[1-9]\d*$/);
+      await expect(page.locator('#lNext')).not.toBeEmpty();
+      await page.click('#liveDlg [data-close]');
+      await expect(page.locator('#liveDlg')).toBeHidden();
+    });
     test('search by name, open another transcript, delete one', async ({ page }) => {
       await page.addInitScript(() => {
         if (localStorage.getItem('seeded')) return;

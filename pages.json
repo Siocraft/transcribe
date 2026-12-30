@@ -75,7 +75,19 @@
       "viewSummary": "Summary",
       "summarizing": "Writing the summary...",
       "noSummary": "This transcript has no summary. New transcriptions get one.",
-      "summaryNote": "Written by an AI model from the transcript. Check anything important against the full text."
+      "summaryNote": "Written by an AI model from the transcript. Check anything important against the full text.",
+      "liveLine": "{a} here now · {w} waiting",
+      "liveTitle": "Right now on Transcribe",
+      "liveActive": "People on the site",
+      "liveNow": "Being transcribed",
+      "liveWait": "People waiting in line",
+      "liveNext": "If you send a file now",
+      "liveFiles": "{w} ({f} files)",
+      "liveFree": "It starts right away",
+      "liveSoon": "It starts in about {m} min",
+      "liveAfter": "It starts after the current file",
+      "liveAhead": "{n} files go first",
+      "liveNote": "One file is transcribed at a time, and supporters go first. These numbers are counted in memory and never saved."
     },
     "es": {
       "about": "Acerca de y API",
@@ -165,7 +177,19 @@
       "viewSummary": "Resumen",
       "summarizing": "Escribiendo el resumen...",
       "noSummary": "Esta transcripción no tiene resumen. Las nuevas sí lo tendrán.",
-      "summaryNote": "Escrito por un modelo de IA a partir de la transcripción. Comprueba lo importante con el texto completo."
+      "summaryNote": "Escrito por un modelo de IA a partir de la transcripción. Comprueba lo importante con el texto completo.",
+      "liveLine": "{a} aquí ahora · {w} en espera",
+      "liveTitle": "Ahora mismo en Transcribe",
+      "liveActive": "Personas en el sitio",
+      "liveNow": "Transcribiéndose",
+      "liveWait": "Personas en fila",
+      "liveNext": "Si envías un archivo ahora",
+      "liveFiles": "{w} ({f} archivos)",
+      "liveFree": "Empieza enseguida",
+      "liveSoon": "Empieza en unos {m} min",
+      "liveAfter": "Empieza después del archivo actual",
+      "liveAhead": "{n} archivos van primero",
+      "liveNote": "Se transcribe un archivo a la vez y quienes apoyan el proyecto van primero. Estos números se cuentan en memoria y nunca se guardan."
     }
   },
   "pages": [

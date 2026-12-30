@@ -47,6 +47,11 @@ input[type=search],input[type=email]{padding:0 14px;min-height:44px;border:1px s
 .row b{font-size:14px;font-weight:500;overflow-wrap:anywhere}
 .row[aria-current=true] b{font-weight:600}
 .row span,.muted{font-size:12px;color:#5C5B66}
+#live{flex-direction:row;align-items:center;gap:10px;border-color:#E6E4DE}
+#live i{flex:none;width:8px;height:8px;border-radius:50%;background:#16A34A}
+#live.wait i{background:#D97706}
+.stat{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:12px 0;border-bottom:1px solid #E6E4DE;font-size:14px}
+.stat b{font-family:var(--mono);text-align:right}
 .note{background:#F1F0FE;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.5;color:#1E1B4B}
 .note a{color:#3730A3;font-weight:600}
 main{flex:999 1 560px;min-width:0;padding:32px;display:flex;flex-direction:column;gap:24px;max-width:1040px}
@@ -236,6 +241,7 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
     <div class="eyebrow">{{library}}</div>
     <input type="search" id="q" aria-label="{{searchLabel}}" placeholder="{{searchPh}}">
     <div id="lib"></div>
+    <button class="row" id="live" hidden><i></i><span id="liveTxt" aria-live="polite"></span></button>
     <div class="note">
       <span><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>{{privCard}}</span>
       <a href="{{repo}}" target="_blank" rel="noopener noreferrer">{{privLink}}</a>
@@ -363,6 +369,18 @@ dialog[open]::backdrop{background:rgba(23,23,26,.55)}
   </div>
 
   <button class="btn ghost" data-close style="align-self:center">{{later}}</button>
+</dialog>
+
+<dialog id="liveDlg" aria-labelledby="lTitle">
+  <h2 id="lTitle" style="font-size:22px;font-weight:700;letter-spacing:-.02em">{{liveTitle}}</h2>
+  <div>
+    <div class="stat">{{liveActive}} <b id="lActive"></b></div>
+    <div class="stat">{{liveNow}} <b id="lNow"></b></div>
+    <div class="stat">{{liveWait}} <b id="lWait"></b></div>
+    <div class="stat">{{liveNext}} <b id="lNext"></b></div>
+  </div>
+  <p class="muted">{{liveNote}}</p>
+  <button class="btn ghost" data-close style="align-self:center">{{close}}</button>
 </dialog>
 
 <script>
@@ -633,6 +651,22 @@ $('#claim').onsubmit = async e => {
   if (r.key) { localStorage.setItem('apiKey', r.key); showKey(); }
   else $('#keyMsg').textContent = res.status === 404 ? T.keyNone : tr(r.error);
 };
+
+// ---- who is here: people on the site and the line, asked every 15 s while the tab is visible ----
+const liveDlg = $('#liveDlg');
+$('#live').onclick = () => { pulse(); liveDlg.showModal(); };
+liveDlg.onclick = e => { if (e.target === liveDlg || e.target.closest('[data-close]')) liveDlg.close(); };
+async function pulse() {
+  if (document.hidden) return;
+  let r; try { const res = await fetch('/api/live'); if (!res.ok) return; r = await res.json(); } catch { return; }   // keep the last numbers
+  $('#live').hidden = false; $('#live').classList.toggle('wait', r.waiting > 0);
+  $('#liveTxt').textContent = T.liveLine.replace('{a}', r.active).replace('{w}', r.waiting);
+  $('#lActive').textContent = r.active; $('#lNow').textContent = r.transcribing;
+  $('#lWait').textContent = r.files > r.waiting ? T.liveFiles.replace('{w}', r.waiting).replace('{f}', r.files) : r.waiting;
+  $('#lNext').textContent = r.files ? T.liveAhead.replace('{n}', r.files + r.transcribing)
+    : r.wait ? T.liveSoon.replace('{m}', Math.ceil(r.wait / 60)) : r.transcribing ? T.liveAfter : T.liveFree;
+}
+pulse(); setInterval(pulse, 15000); document.addEventListener('visibilitychange', pulse);
 
 render();
 for (const it of items) if (it.polish) tidy(it.id);   // reloaded while paragraphs were being tidied

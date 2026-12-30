@@ -19,6 +19,7 @@ The whole server is one file, [`server.mjs`](server.mjs), with no dependencies.
 | Summary | Written by the same local model; new text, so it is labelled as AI-written | Same as the transcript | `summarize()` |
 | Usage totals | `data/stats.json`: per day, how many callers, files and audio minutes. No IPs: callers are counted through a hash salted with a random value that is only in memory and changes daily | Kept | `count()` |
 | Your IP address | Server memory, for the hourly limit | One hour | `limiter()` |
+| Who is on the site | Server memory: your IP and the location Cloudflare reports for it (country, and city, postal code and approximate coordinates when Cloudflare sends them), to count open pages for the "here now" number and let the owner see where visitors are | 40 seconds after your page last asked | `presence()` |
 | Donor email | Only as a SHA-256 hash, next to the key | When a donation is refunded | `grant()`, `revoke()` |
 | Your library | Your browser's `localStorage` | When you delete it | `index.html` |
 

@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node --env-file=.env server.mjs",
     "test": "node server.test.mjs",
+    "who": "node --env-file=.env who.mjs",
+    "who:live": "node --env-file=.env who.mjs live",
     "e2e": "playwright test",
     "e2e:real": "E2E_REAL=1 playwright test"
   },

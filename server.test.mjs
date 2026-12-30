@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'transcribe-test-'));
 Object.assign(process.env, { DONORS_FILE: path.join(dir, 'donors.json'), TMP_DIR: path.join(dir, 'up'), BMC_WEBHOOK_SECRET: 's3cret', STATS_FILE: path.join(dir, 'stats.json'), ADMIN_KEY: 'adm1n' });
-const { limiter, verifySig, enqueue, grant, claim, revoke, buildPages, createServer, eta, sameWords, tidySummary, unstutter, calm, chunks, joinParas, reflow, count, pool, parts, parseEngineJson } = await import('./server.mjs');
+const { limiter, verifySig, enqueue, grant, claim, revoke, buildPages, createServer, eta, sameWords, tidySummary, unstutter, calm, chunks, joinParas, reflow, count, pool, parts, parseEngineJson, presence, padding } = await import('./server.mjs');
 
 // rate limiter: 3 per hour, then blocked, then free again once the window slides
 const take = limiter(3, 1000);
@@ -74,6 +74,13 @@ assert.deepEqual([count('jobs', 1, '198.51.100.2', d1).users, count('jobs', 0, u
 assert.equal(count('jobs', 1, '203.0.113.7', d2).users, 1);
 assert.ok(!fs.readFileSync(process.env.STATS_FILE, 'utf8').includes('203.0.113'));
 
+// presence: two callers count as two, the same one twice as one, and a caller who stops asking is forgotten
+assert.deepEqual([presence('a', 0), presence('b', 1000), presence('a', 2000), presence('b', 43000), presence(undefined, 90000)], [1, 2, 2, 1, 0]);
+
+// padding: off unless asked for, and between half the setting and all of it when on
+assert.equal(padding(0, 0), 0);
+for (let t = 1; t < 50; t++) { const n = padding(t * 30e3, 20); assert.ok(n >= 10 && n <= 20, 'padding ' + n); }
+
 // engine output: Python's NaN/Infinity scores must not break parsing, and the spoken words must not be touched
 const eng = parseEngineJson('{"segments": [{"text": " To Infinity, and NaN: NaN, they said", "avg_logprob": NaN, "x": -Infinity, "y": [1, 2]}], "language": "en"}');
 assert.equal(eng.segments[0].avg_logprob, null);
@@ -131,6 +138,8 @@ assert.ok(['queued', 'processing'].includes((await started.json()).status));
 assert.equal((await post(`/api/jobs/${h2.id}/start`, '')).status, 409);
 assert.equal((await post('/api/jobs/nope/start', '')).status, 404);
 assert.equal((await fetch(base + '/api/bmc-webhook')).status, 405);
+const now = await (await fetch(base + '/api/live')).json();                     // this test is the only caller; nothing is in line
+assert.deepEqual([now.active, now.waiting, now.files, now.transcribing < 2], [1, 0, 0, true]);
 assert.equal((await fetch(base + '/stats')).status, 404);                        // owner page is invisible without the key
 assert.equal((await fetch(base + '/stats?key=wrong')).status, 404);
 assert.match(await (await fetch(base + '/stats?key=adm1n')).text(), /Transcribe usage/);

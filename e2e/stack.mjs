@@ -23,6 +23,7 @@ if (!process.env.E2E_REAL) {
     let body = '';
     req.on('data', c => { body += c; });
     req.on('end', () => {
+      if (req.url !== '/api/chat') return res.end('{}');   // /api/generate with no prompt: the server loading or releasing the model
       const [system, user] = JSON.parse(body).messages.map(m => m.content);
       const es = /\b(esta|una|prueba|servicio|español)\b/i.test(user);
       const content = system.startsWith('You fix the punctuation') ? user[0].toUpperCase() + user.slice(1) + (/[.?!]$/.test(user) ? '' : '.')
